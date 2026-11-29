@@ -1,0 +1,722 @@
+{
+ "secondes": {
+  "file": "secondes.mp3",
+  "text": "secondes"
+ },
+ "seconde": {
+  "file": "seconde.mp3",
+  "text": "seconde"
+ },
+ "minutes": {
+  "file": "minutes.mp3",
+  "text": "minutes"
+ },
+ "minute": {
+  "file": "minute.mp3",
+  "text": "minute"
+ },
+ "heure": {
+  "file": "heure.mp3",
+  "text": "heure"
+ },
+ "heures": {
+  "file": "heures.mp3",
+  "text": "heures"
+ },
+ "au_kilo": {
+  "file": "au_kilo.mp3",
+  "text": "au kilomètre"
+ },
+ "entre": {
+  "file": "entre.mp3",
+  "text": "entre"
+ },
+ "et": {
+  "file": "et.mp3",
+  "text": "et"
+ },
+ "zone": {
+  "file": "zone.mp3",
+  "text": "zone"
+ },
+ "effort": {
+  "file": "effort.mp3",
+  "text": "effort"
+ },
+ "sur_dix": {
+  "file": "sur_dix.mp3",
+  "text": "sur dix"
+ },
+ "freq_sous": {
+  "file": "freq_sous.mp3",
+  "text": "fréquence cardiaque sous"
+ },
+ "freq_entre": {
+  "file": "freq_entre.mp3",
+  "text": "fréquence cardiaque entre"
+ },
+ "allure": {
+  "file": "allure.mp3",
+  "text": "allure"
+ },
+ "allure_libre": {
+  "file": "allure_libre.mp3",
+  "text": "allure libre, à la sensation."
+ },
+ "rep": {
+  "file": "rep.mp3",
+  "text": "répétition"
+ },
+ "sur": {
+  "file": "sur.mp3",
+  "text": "sur"
+ },
+ "derniere_rep": {
+  "file": "derniere_rep.mp3",
+  "text": "dernière répétition !"
+ },
+ "mi_parcours": {
+  "file": "mi_parcours.mp3",
+  "text": "Mi-parcours."
+ },
+ "plus_une_minute": {
+  "file": "plus_une_minute.mp3",
+  "text": "Plus qu'une minute."
+ },
+ "encore": {
+  "file": "encore.mp3",
+  "text": "Encore"
+ },
+ "go": {
+  "file": "go.mp3",
+  "text": "Début de séance."
+ },
+ "go_name": {
+  "file": "go_name.mp3",
+  "text": "Thomas, début de séance."
+ },
+ "fin": {
+  "file": "fin.mp3",
+  "text": "Séance terminée."
+ },
+ "fin_name": {
+  "file": "fin_name.mp3",
+  "text": "Séance terminée, Thomas."
+ },
+ "note_app": {
+  "file": "note_app.mp3",
+  "text": "Note ton ressenti dans l'appli, sans l'arranger : le plan s'adapte à ce que tu saisis."
+ },
+ "sous_cible": {
+  "file": "sous_cible.mp3",
+  "text": "Tu es en dessous de la cible."
+ },
+ "ensuite": {
+  "file": "ensuite.mp3",
+  "text": "Ensuite :"
+ },
+ "dans_10": {
+  "file": "dans_10.mp3",
+  "text": "Dans dix secondes :"
+ },
+ "pendant": {
+  "file": "pendant.mp3",
+  "text": "pendant"
+ },
+ "ne_pas_sprinter": {
+  "file": "ne_pas_sprinter.mp3",
+  "text": "Pas de sprint, reste en contrôle."
+ },
+ "cent": {
+  "file": "cent.mp3",
+  "text": "cent"
+ },
+ "n200": {
+  "file": "n200.mp3",
+  "text": "deux cents"
+ },
+ "kilometre": {
+  "file": "kilometre.mp3",
+  "text": "kilomètre"
+ },
+ "kilometres": {
+  "file": "kilometres.mp3",
+  "text": "kilomètres"
+ },
+ "arrivee_bouton": {
+  "file": "arrivee_bouton.mp3",
+  "text": "Fin du segment estimée : continue jusqu'à la distance prévue, ta montre fait foi."
+ },
+ "seance_de": {
+  "file": "seance_de.mp3",
+  "text": "Séance :"
+ },
+ "pause_audio": {
+  "file": "pause_audio.mp3",
+  "text": "Guidage en pause."
+ },
+ "k_warm": {
+  "file": "k_warm.mp3",
+  "text": "Échauffement"
+ },
+ "k_cool": {
+  "file": "k_cool.mp3",
+  "text": "Retour au calme"
+ },
+ "k_walk": {
+  "file": "k_walk.mp3",
+  "text": "Marche"
+ },
+ "k_walk_active": {
+  "file": "k_walk_active.mp3",
+  "text": "Marche active"
+ },
+ "k_walk_rec": {
+  "file": "k_walk_rec.mp3",
+  "text": "Marche, récupère."
+ },
+ "k_run": {
+  "file": "k_run.mp3",
+  "text": "Course lente"
+ },
+ "k_continuous": {
+  "file": "k_continuous.mp3",
+  "text": "Course continue"
+ },
+ "k_easy": {
+  "file": "k_easy.mp3",
+  "text": "Footing facile"
+ },
+ "k_medium": {
+  "file": "k_medium.mp3",
+  "text": "Sortie moyenne"
+ },
+ "k_long": {
+  "file": "k_long.mp3",
+  "text": "Sortie longue"
+ },
+ "k_stride": {
+  "file": "k_stride.mp3",
+  "text": "Course dynamique"
+ },
+ "k_accel": {
+  "file": "k_accel.mp3",
+  "text": "Accélération"
+ },
+ "k_rec": {
+  "file": "k_rec.mp3",
+  "text": "Récupération"
+ },
+ "k_trot": {
+  "file": "k_trot.mp3",
+  "text": "Trot"
+ },
+ "k_tempo": {
+  "file": "k_tempo.mp3",
+  "text": "Allure seuil"
+ },
+ "k_fast": {
+  "file": "k_fast.mp3",
+  "text": "Rapide !"
+ },
+ "k_hill": {
+  "file": "k_hill.mp3",
+  "text": "Montée"
+ },
+ "k_hill_soft": {
+  "file": "k_hill_soft.mp3",
+  "text": "Légère montée"
+ },
+ "k_descent": {
+  "file": "k_descent.mp3",
+  "text": "Descente souple"
+ },
+ "k_race": {
+  "file": "k_race.mp3",
+  "text": "Allure course"
+ },
+ "k_test": {
+  "file": "k_test.mp3",
+  "text": "Test : à fond, et régulier !"
+ },
+ "k_footing_lent": {
+  "file": "k_footing_lent.mp3",
+  "text": "Footing lent"
+ },
+ "k_plus_vite": {
+  "file": "k_plus_vite.mp3",
+  "text": "Plus vite !"
+ },
+ "k_simulation": {
+  "file": "k_simulation.mp3",
+  "text": "Simulation de course"
+ },
+ "k_rest": {
+  "file": "k_rest.mp3",
+  "text": "Repos actif"
+ },
+ "s_frac": {
+  "file": "s_frac.mp3",
+  "text": "Séance de fractionné."
+ },
+ "s_endurance": {
+  "file": "s_endurance.mp3",
+  "text": "Séance d'endurance."
+ },
+ "s_medium": {
+  "file": "s_medium.mp3",
+  "text": "Sortie moyenne."
+ },
+ "s_long": {
+  "file": "s_long.mp3",
+  "text": "Sortie longue."
+ },
+ "s_easy": {
+  "file": "s_easy.mp3",
+  "text": "Footing."
+ },
+ "s_test": {
+  "file": "s_test.mp3",
+  "text": "Séance test."
+ },
+ "s_rest": {
+  "file": "s_rest.mp3",
+  "text": "Repos actif."
+ },
+ "enc1": {
+  "file": "enc1.mp3",
+  "text": "Relâche les épaules."
+ },
+ "enc2": {
+  "file": "enc2.mp3",
+  "text": "Respire régulièrement."
+ },
+ "enc3": {
+  "file": "enc3.mp3",
+  "text": "Vérifie ton allure sur la montre."
+ },
+ "enc4": {
+  "file": "enc4.mp3",
+  "text": "Reste dans ta zone cardio."
+ },
+ "enc5": {
+  "file": "enc5.mp3",
+  "text": "Foulée courte et légère."
+ },
+ "enc6": {
+  "file": "enc6.mp3",
+  "text": "Garde l'effort constant."
+ },
+ "enc7": {
+  "file": "enc7.mp3",
+  "text": "Regarde devant toi, pas tes pieds."
+ },
+ "enc8": {
+  "file": "enc8.mp3",
+  "text": "Si tu dois marcher, marche : note-le après la séance."
+ },
+ "n0": {
+  "file": "n0.mp3",
+  "text": "zéro"
+ },
+ "n1": {
+  "file": "n1.mp3",
+  "text": "un"
+ },
+ "n2": {
+  "file": "n2.mp3",
+  "text": "deux"
+ },
+ "n3": {
+  "file": "n3.mp3",
+  "text": "trois"
+ },
+ "n4": {
+  "file": "n4.mp3",
+  "text": "quatre"
+ },
+ "n5": {
+  "file": "n5.mp3",
+  "text": "cinq"
+ },
+ "n6": {
+  "file": "n6.mp3",
+  "text": "six"
+ },
+ "n7": {
+  "file": "n7.mp3",
+  "text": "sept"
+ },
+ "n8": {
+  "file": "n8.mp3",
+  "text": "huit"
+ },
+ "n9": {
+  "file": "n9.mp3",
+  "text": "neuf"
+ },
+ "n10": {
+  "file": "n10.mp3",
+  "text": "dix"
+ },
+ "n11": {
+  "file": "n11.mp3",
+  "text": "onze"
+ },
+ "n12": {
+  "file": "n12.mp3",
+  "text": "douze"
+ },
+ "n13": {
+  "file": "n13.mp3",
+  "text": "treize"
+ },
+ "n14": {
+  "file": "n14.mp3",
+  "text": "quatorze"
+ },
+ "n15": {
+  "file": "n15.mp3",
+  "text": "quinze"
+ },
+ "n16": {
+  "file": "n16.mp3",
+  "text": "seize"
+ },
+ "n17": {
+  "file": "n17.mp3",
+  "text": "dix-sept"
+ },
+ "n18": {
+  "file": "n18.mp3",
+  "text": "dix-huit"
+ },
+ "n19": {
+  "file": "n19.mp3",
+  "text": "dix-neuf"
+ },
+ "n20": {
+  "file": "n20.mp3",
+  "text": "vingt"
+ },
+ "n21": {
+  "file": "n21.mp3",
+  "text": "vingt et un"
+ },
+ "n22": {
+  "file": "n22.mp3",
+  "text": "vingt-deux"
+ },
+ "n23": {
+  "file": "n23.mp3",
+  "text": "vingt-trois"
+ },
+ "n24": {
+  "file": "n24.mp3",
+  "text": "vingt-quatre"
+ },
+ "n25": {
+  "file": "n25.mp3",
+  "text": "vingt-cinq"
+ },
+ "n26": {
+  "file": "n26.mp3",
+  "text": "vingt-six"
+ },
+ "n27": {
+  "file": "n27.mp3",
+  "text": "vingt-sept"
+ },
+ "n28": {
+  "file": "n28.mp3",
+  "text": "vingt-huit"
+ },
+ "n29": {
+  "file": "n29.mp3",
+  "text": "vingt-neuf"
+ },
+ "n30": {
+  "file": "n30.mp3",
+  "text": "trente"
+ },
+ "n31": {
+  "file": "n31.mp3",
+  "text": "trente et un"
+ },
+ "n32": {
+  "file": "n32.mp3",
+  "text": "trente-deux"
+ },
+ "n33": {
+  "file": "n33.mp3",
+  "text": "trente-trois"
+ },
+ "n34": {
+  "file": "n34.mp3",
+  "text": "trente-quatre"
+ },
+ "n35": {
+  "file": "n35.mp3",
+  "text": "trente-cinq"
+ },
+ "n36": {
+  "file": "n36.mp3",
+  "text": "trente-six"
+ },
+ "n37": {
+  "file": "n37.mp3",
+  "text": "trente-sept"
+ },
+ "n38": {
+  "file": "n38.mp3",
+  "text": "trente-huit"
+ },
+ "n39": {
+  "file": "n39.mp3",
+  "text": "trente-neuf"
+ },
+ "n40": {
+  "file": "n40.mp3",
+  "text": "quarante"
+ },
+ "n41": {
+  "file": "n41.mp3",
+  "text": "quarante et un"
+ },
+ "n42": {
+  "file": "n42.mp3",
+  "text": "quarante-deux"
+ },
+ "n43": {
+  "file": "n43.mp3",
+  "text": "quarante-trois"
+ },
+ "n44": {
+  "file": "n44.mp3",
+  "text": "quarante-quatre"
+ },
+ "n45": {
+  "file": "n45.mp3",
+  "text": "quarante-cinq"
+ },
+ "n46": {
+  "file": "n46.mp3",
+  "text": "quarante-six"
+ },
+ "n47": {
+  "file": "n47.mp3",
+  "text": "quarante-sept"
+ },
+ "n48": {
+  "file": "n48.mp3",
+  "text": "quarante-huit"
+ },
+ "n49": {
+  "file": "n49.mp3",
+  "text": "quarante-neuf"
+ },
+ "n50": {
+  "file": "n50.mp3",
+  "text": "cinquante"
+ },
+ "n51": {
+  "file": "n51.mp3",
+  "text": "cinquante et un"
+ },
+ "n52": {
+  "file": "n52.mp3",
+  "text": "cinquante-deux"
+ },
+ "n53": {
+  "file": "n53.mp3",
+  "text": "cinquante-trois"
+ },
+ "n54": {
+  "file": "n54.mp3",
+  "text": "cinquante-quatre"
+ },
+ "n55": {
+  "file": "n55.mp3",
+  "text": "cinquante-cinq"
+ },
+ "n56": {
+  "file": "n56.mp3",
+  "text": "cinquante-six"
+ },
+ "n57": {
+  "file": "n57.mp3",
+  "text": "cinquante-sept"
+ },
+ "n58": {
+  "file": "n58.mp3",
+  "text": "cinquante-huit"
+ },
+ "n59": {
+  "file": "n59.mp3",
+  "text": "cinquante-neuf"
+ },
+ "n60": {
+  "file": "n60.mp3",
+  "text": "soixante"
+ },
+ "n61": {
+  "file": "n61.mp3",
+  "text": "soixante et un"
+ },
+ "n62": {
+  "file": "n62.mp3",
+  "text": "soixante-deux"
+ },
+ "n63": {
+  "file": "n63.mp3",
+  "text": "soixante-trois"
+ },
+ "n64": {
+  "file": "n64.mp3",
+  "text": "soixante-quatre"
+ },
+ "n65": {
+  "file": "n65.mp3",
+  "text": "soixante-cinq"
+ },
+ "n66": {
+  "file": "n66.mp3",
+  "text": "soixante-six"
+ },
+ "n67": {
+  "file": "n67.mp3",
+  "text": "soixante-sept"
+ },
+ "n68": {
+  "file": "n68.mp3",
+  "text": "soixante-huit"
+ },
+ "n69": {
+  "file": "n69.mp3",
+  "text": "soixante-neuf"
+ },
+ "n70": {
+  "file": "n70.mp3",
+  "text": "soixante-dix"
+ },
+ "n71": {
+  "file": "n71.mp3",
+  "text": "soixante et onze"
+ },
+ "n72": {
+  "file": "n72.mp3",
+  "text": "soixante-douze"
+ },
+ "n73": {
+  "file": "n73.mp3",
+  "text": "soixante-treize"
+ },
+ "n74": {
+  "file": "n74.mp3",
+  "text": "soixante-quatorze"
+ },
+ "n75": {
+  "file": "n75.mp3",
+  "text": "soixante-quinze"
+ },
+ "n76": {
+  "file": "n76.mp3",
+  "text": "soixante-seize"
+ },
+ "n77": {
+  "file": "n77.mp3",
+  "text": "soixante-dix-sept"
+ },
+ "n78": {
+  "file": "n78.mp3",
+  "text": "soixante-dix-huit"
+ },
+ "n79": {
+  "file": "n79.mp3",
+  "text": "soixante-dix-neuf"
+ },
+ "n80": {
+  "file": "n80.mp3",
+  "text": "quatre-vingts"
+ },
+ "n81": {
+  "file": "n81.mp3",
+  "text": "quatre-vingt-un"
+ },
+ "n82": {
+  "file": "n82.mp3",
+  "text": "quatre-vingt-deux"
+ },
+ "n83": {
+  "file": "n83.mp3",
+  "text": "quatre-vingt-trois"
+ },
+ "n84": {
+  "file": "n84.mp3",
+  "text": "quatre-vingt-quatre"
+ },
+ "n85": {
+  "file": "n85.mp3",
+  "text": "quatre-vingt-cinq"
+ },
+ "n86": {
+  "file": "n86.mp3",
+  "text": "quatre-vingt-six"
+ },
+ "n87": {
+  "file": "n87.mp3",
+  "text": "quatre-vingt-sept"
+ },
+ "n88": {
+  "file": "n88.mp3",
+  "text": "quatre-vingt-huit"
+ },
+ "n89": {
+  "file": "n89.mp3",
+  "text": "quatre-vingt-neuf"
+ },
+ "n90": {
+  "file": "n90.mp3",
+  "text": "quatre-vingt-dix"
+ },
+ "n91": {
+  "file": "n91.mp3",
+  "text": "quatre-vingt-onze"
+ },
+ "n92": {
+  "file": "n92.mp3",
+  "text": "quatre-vingt-douze"
+ },
+ "n93": {
+  "file": "n93.mp3",
+  "text": "quatre-vingt-treize"
+ },
+ "n94": {
+  "file": "n94.mp3",
+  "text": "quatre-vingt-quatorze"
+ },
+ "n95": {
+  "file": "n95.mp3",
+  "text": "quatre-vingt-quinze"
+ },
+ "n96": {
+  "file": "n96.mp3",
+  "text": "quatre-vingt-seize"
+ },
+ "n97": {
+  "file": "n97.mp3",
+  "text": "quatre-vingt-dix-sept"
+ },
+ "n98": {
+  "file": "n98.mp3",
+  "text": "quatre-vingt-dix-huit"
+ },
+ "n99": {
+  "file": "n99.mp3",
+  "text": "quatre-vingt-dix-neuf"
+ },
+ "n100": {
+  "file": "n100.mp3",
+  "text": "cent"
+ }
+}

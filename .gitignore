@@ -1,0 +1,28 @@
+node_modules/
+*.log
+
+# Secrets et clés de signature
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+secrets*/
+credentials*.json
+
+# Données personnelles / exports
+*.fit
+*.gpx
+*.tcx
+exports/
+data/
+
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+__pycache__/
