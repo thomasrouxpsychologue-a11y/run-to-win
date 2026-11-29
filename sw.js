@@ -1,5 +1,5 @@
 // Cache hors ligne : toute l'appli et les voix sont stockées au premier chargement.
-const VERSION = 'rtw-1';
+const VERSION = 'rtw-2';
 const FILES = [
 "./",
 "index.html",
@@ -11,6 +11,7 @@ const FILES = [
 "icons/icon-512.png",
 "voice/manifest.json",
 "js/app.js",
+"js/store.js",
 "js/cues.js",
 "js/engine.js",
 "js/fit.js",
@@ -216,5 +217,5 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // Appli : réseau d'abord (mises à jour), cache si hors ligne.
-  e.respondWith(fetch(e.request).then(put).catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'))));
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(put).catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'))));
 });

@@ -108,3 +108,8 @@ ol, ul { padding-left: 20px; margin: 6px 0; }
 li { margin: 4px 0; }
 code { background: var(--line); padding: 1px 4px; border-radius: 4px; font-size: 13px; }
 textarea.code { width: 100%; min-height: 140px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+
+.top { position: sticky; }
+.saved { position: absolute; right: 12px; bottom: -30px; background: var(--ok); color: #fff; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.2); pointer-events: none; opacity: 0; }
+.saved.on { opacity: 1; }
+.store-err { background: #fee2e2; color: #7f1d1d; border-bottom: 2px solid var(--bad); padding: 10px 14px; font-size: 14px; position: sticky; top: 0; z-index: 6; }

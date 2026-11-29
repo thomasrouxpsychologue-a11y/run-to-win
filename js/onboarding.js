@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   const KEY = 'rtw.onboarded';
+  const get = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+  const set = () => { try { set(); } catch (e) { /* stockage indisponible : signalé par l'appli */ } };
   const STEPS = [
     { t: 'Bienvenue', b: `Run to Win construit ton plan de course à pied et l'adapte après chaque séance, selon ce que tu as <b>réellement</b> fait (durées tenues, effort ressenti, cardio, douleurs).<br><br>Le plan démarre le <b>20 décembre 2026</b>, en course/marche : 20 s de course pour commencer, jusqu'à 30 min sans marcher.` },
     { t: '1. Ton profil', b: `Dans <b>Profil</b> : date de naissance (zones cardio), poids, taille, et ton <b>badminton</b> (jour, durée, intensité). Le badminton compte dans la fatigue : pas de séance dure le jour même ni le lendemain d'une séance intense.` },
@@ -28,5 +30,5 @@
     else if (b.dataset.ob === 'start') show(0);
   });
   window.Onboarding = { show };
-  if (!localStorage.getItem(KEY) && !new URLSearchParams(location.search).has('noonboard')) setTimeout(() => show(0), 300);
+  if (!get() && !new URLSearchParams(location.search).has('noonboard')) setTimeout(() => show(0), 300);
 })();

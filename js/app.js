@@ -32,18 +32,58 @@
     prefs: { named: true, gpsKm: false, intervalsKey: '' },
   });
 
+  const ST = window.Store;
+  function hydrate(txt) {
+    if (!txt) return null;
+    try {
+      const raw = JSON.parse(txt);
+      if (!raw || raw.v !== 1 || !raw.settings) return null;
+      const d = DEFAULT();
+      return Object.assign(d, raw, { settings: Object.assign(d.settings, raw.settings), profile: Object.assign(d.profile, raw.profile), prefs: Object.assign(d.prefs, raw.prefs) });
+    } catch (e) { return null; }
+  }
+  const boot = { found: false, unreadable: false, restored: false, savedAt: 0 };
   let S = load();
   function load() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(KEY));
-      if (raw && raw.v === 1) {
-        const d = DEFAULT();
-        return Object.assign(d, raw, { settings: Object.assign(d.settings, raw.settings), profile: Object.assign(d.profile, raw.profile), prefs: Object.assign(d.prefs, raw.prefs) });
-      }
-    } catch (e) { /* données illisibles : on repart des valeurs par défaut */ }
+    const txt = ST.lsGet(KEY);
+    const s = hydrate(txt);
+    if (s) { boot.found = true; boot.savedAt = s.savedAt || 0; return s; }
+    if (txt) { boot.unreadable = true; ST.lsSet(KEY + '.illisible', txt); }
     return DEFAULT();
   }
-  function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+
+  // Enregistrement : localStorage + IndexedDB. Échec des deux = bandeau rouge permanent.
+  let lsOk = true, idbOk = true, saveTimer = null;
+  function save(quiet) {
+    clearTimeout(saveTimer); saveTimer = null;
+    if (!quiet) S.savedAt = Date.now();
+    const txt = JSON.stringify(S);
+    lsOk = ST.lsSet(KEY, txt);
+    const p = ST.idbPut(KEY, txt).then(() => { idbOk = true; }, () => { idbOk = false; });
+    if (lsOk) { storageBanner(); if (!quiet) savedBadge(); return true; }
+    p.then(() => { storageBanner(); if (idbOk && !quiet) savedBadge(); });
+    return false;
+  }
+  const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 250); };
+  function savedBadge() {
+    const b = document.getElementById('saved'); if (!b) return;
+    b.classList.add('on'); clearTimeout(savedBadge.h); savedBadge.h = setTimeout(() => { b.classList.remove('on'); }, 1600);
+  }
+  function storageBanner() {
+    const el = document.getElementById('storeErr'); if (!el) return;
+    if (lsOk || idbOk) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<b>Tes données ne sont PAS enregistrées sur ce téléphone.</b> Causes possibles : navigation privée, navigateur intégré à une autre appli, stockage plein ou cookies bloqués (Réglages › Safari). Ouvre le site dans Safari normal puis ajoute-le à l'écran d'accueil. En attendant, exporte une sauvegarde (Profil › Données).<br><span class="small">${esc(ST.errTxt(ST.lsError()))}</span>`;
+  }
+  // La copie IndexedDB est plus récente (localStorage perdu ou pas encore écrit sur disque) : on la reprend.
+  ST.idbGet(KEY).then((txt) => {
+    const d = hydrate(txt);
+    if (d && (d.savedAt || 0) > (S.savedAt || 0)) {
+      S = d; boot.restored = true; boot.found = true; boot.savedAt = d.savedAt;
+      ST.lsSet(KEY, txt); M = null; rerender();
+    } else if (!d && boot.found) ST.idbPut(KEY, JSON.stringify(S)).catch(() => {});
+  }, () => { idbOk = false; });
+  ST.persist();
 
   const qsToday = new URLSearchParams(location.search).get('today');
   const today = () => (qsToday && /^\d{4}-\d{2}-\d{2}$/.test(qsToday) ? qsToday : P.iso(new Date()));
@@ -91,7 +131,7 @@
     const lim = P.iso(P.addDays(P.parseDate(t), -10));
     for (const id of Object.keys(S.cache)) if (S.cache[id].date < lim) delete S.cache[id];
     for (const s of all) if (s.date <= P.iso(P.addDays(P.parseDate(t), 7)) && !s.raceDay) S.cache[s.id] = slim(s);
-    save();
+    save(true);
     M = { t, st, season, assessments, all, others, nRes };
     return M;
   }
@@ -325,7 +365,8 @@
   function goalForm(i) {
     const g = i >= 0 ? S.settings.races[i] : { name: '', date: P.iso(P.addDays(P.parseDate(M.t), 120)), distance: 10, dplus: 0, surface: 'road', goalType: 'finish', goal: '1:00:00', goalPace: '6:00', goalMinutes: 30, enabled: true };
     const vv = g.id === 'vv';
-    return `<h2>${i >= 0 ? 'Modifier' : 'Nouvel'} objectif</h2>
+    return `<h2>${i >= 0 ? 'Modifier' : 'Nouvel'} objectif</h2><div data-goalform="${i}"></div>
+      ${i >= 0 ? '<div class="muted small">Chaque modification valide est enregistrée tout de suite.</div>' : ''}
       <label class="field">Nom<input id="gName" value="${esc(g.name)}" placeholder="ex. 10 km de Nîmes"></label>
       ${vv ? `<label class="field">Format Veni Vici<select id="gVariant">${Object.entries(VV_VARIANTS).map(([k, v]) => `<option value="${k}" ${String(g.variant) === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>` : ''}
       <div class="grid2"><label class="field">Date${g.estimated ? ' (estimée)' : ''}<input type="date" id="gDate" value="${esc(g.date)}"></label>
@@ -480,8 +521,14 @@
       </ul></details></div>
 
       <div class="card"><h2>Données</h2>
-      <div class="muted small">Tout est stocké sur ce téléphone uniquement. Exporte régulièrement une sauvegarde.</div>
-      <div class="row" style="margin-top:8px"><button class="btn sm alt" data-act="export">Exporter (JSON)</button><button class="btn sm alt" data-act="import">Importer</button><button class="btn sm alt" data-act="reset" style="color:var(--bad)">Tout effacer</button></div>
+      <div class="muted small">Tout est stocké sur ce téléphone uniquement, et enregistré automatiquement à chaque modification (« Enregistré ✓ » en haut).</div>
+      <div class="small" style="margin-top:6px">Ouverte depuis : <b>${esc(ST.mode())}</b>${S.savedAt ? ` · dernier enregistrement ${new Date(S.savedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</div>
+      <div class="muted small">Sur iPhone, l'icône de l'écran d'accueil et Safari ont chacun leurs propres données : utilise toujours le même accès (l'icône de préférence).</div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="diag">Tester le stockage</button></div>
+      <div id="diag" class="small" style="margin-top:6px"></div>
+      <h3>Sauvegarde</h3>
+      <div class="muted small">${S.prefs.lastBackup ? `Dernière sauvegarde exportée : ${P.fmtDate(S.prefs.lastBackup)}.` : 'Aucune sauvegarde exportée pour l\'instant.'} Sur iPhone : Exporter › « Enregistrer dans Fichiers ». Pour restaurer : Importer › choisir le fichier.</div>
+      <div class="row" style="margin-top:8px"><button class="btn sm alt" data-act="export">Exporter la sauvegarde</button><button class="btn sm alt" data-act="import">Importer une sauvegarde</button><button class="btn sm alt" data-act="reset" style="color:var(--bad)">Tout effacer</button></div>
       <button class="btn sm alt" data-ob="start" style="margin-top:8px">Revoir la prise en main</button>
       <input type="file" id="backupInput" accept="application/json,.json" hidden></div>
       <p class="muted small">Run to Win · plan adaptatif, pas un avis médical. Douleur qui persiste : consulte.</p>`;
@@ -642,6 +689,48 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
+  async function exportBackup() {
+    flush();
+    const name = `run-to-win-sauvegarde-${P.iso(new Date())}.json`;
+    const txt = JSON.stringify(S, null, 1);
+    const blob = new Blob([txt], { type: 'application/json' });
+    const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    const file = !native && typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
+    const done = () => { S.prefs.lastBackup = P.iso(new Date()); save(); render(); };
+    // Feuille de partage iOS : « Enregistrer dans Fichiers », AirDrop, mail… (doit partir directement du toucher).
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Sauvegarde Run to Win' }); done(); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    await download(name, blob); done();
+  }
+  function importBackup(file) {
+    file.text().then((txt) => {
+      const d = hydrate(txt);
+      if (!d) { toast('Ce fichier n\'est pas une sauvegarde Run to Win valide.'); return; }
+      const n = Object.keys(d.results || {}).length;
+      const when = d.savedAt ? new Date(d.savedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'date inconnue';
+      if (!confirm(`Remplacer les données actuelles par cette sauvegarde ?\n${d.settings.races.length} objectif(s), ${n} séance(s) saisie(s), enregistrée le ${when}.`)) return;
+      ST.lsSet(KEY + '.avant-import', JSON.stringify(S));
+      S = d; M = null;
+      if (save()) toast('Sauvegarde importée.');
+      rerender();
+    }, () => toast('Lecture du fichier impossible.'));
+  }
+  async function runDiag() {
+    flush();
+    if (pendingRender) { pendingRender = false; rerender(); }
+    if ($('#diag')) $('#diag').textContent = 'Test en cours…';
+    const r = await ST.test();
+    const el = $('#diag'); if (!el) return;
+    const ok = (b) => (b ? '<b style="color:var(--ok)">OK</b>' : '<b style="color:var(--bad)">échec</b>');
+    const ko = (s) => (s ? ` <span class="muted">(${esc(s)})</span>` : '');
+    const size = (n) => (n == null ? '?' : n > 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${Math.round(n / 1e3)} ko`);
+    const verdict = r.ls || r.idb ? (r.mode.startsWith('navigateur intégré') ? 'Le stockage marche, mais ce navigateur intégré peut tout effacer à la fermeture : ouvre le lien dans Safari puis ajoute l\'appli à l\'écran d\'accueil.' : 'Le stockage fonctionne sur ce téléphone.') : 'Le stockage ne fonctionne pas ici : rien ne peut être gardé. Navigation privée ou navigateur intégré probable.';
+    el.innerHTML = `Stockage principal ${ok(r.ls)}${ko(r.lsErr)} · copie de secours ${ok(r.idb)}${ko(r.idbErr)}<br>
+      Ouverte depuis : ${esc(r.mode)} · stockage protégé : ${r.persisted == null ? 'non supporté' : r.persisted ? 'oui' : 'non'} · utilisé ${size(r.usage)} / ${size(r.quota)}<br>
+      Données trouvées au lancement : ${boot.found ? 'oui' : 'non'}${boot.restored ? ' (reprises depuis la copie de secours)' : ''}${boot.unreadable ? ' (illisibles, mises de côté)' : ''}<br>
+      <b>${verdict}</b>`;
+  }
   function fitFor(s) {
     return F.encodeWorkout(F.workoutName(s), IV.withTargets(s), { notes: s.title }).bytes;
   }
@@ -669,7 +758,11 @@
   // ---------- Évènements ----------
   document.addEventListener('click', async (ev) => {
     const tb = ev.target.closest('#tabs button');
-    if (tb) { tab = tb.dataset.tab; render(); window.scrollTo(0, 0); return; }
+    if (tb) {
+      flush(); pendingRender = false;
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      tab = tb.dataset.tab; M = null; render(); window.scrollTo(0, 0); return;
+    }
     const op = ev.target.closest('[data-open]');
     if (op && !ev.target.closest('button')) { sessionSheet(op.dataset.open); return; }
     if (ev.target === $('#sheet')) { closeSheet(); return; }
@@ -683,7 +776,7 @@
     if (!b) return;
     const id = b.dataset.id;
     switch (b.dataset.act) {
-      case 'close': closeSheet(); break;
+      case 'close': flush(); closeSheet(); if (pendingRender) { pendingRender = false; rerender(); } break;
       case 'open': sessionSheet(id); break;
       case 'play': closeSheet(); window.Player.open(findSession(id), { named: S.prefs.named, gpsKm: S.prefs.gpsKm, name: S.profile.name }, (data) => feedbackSheet(id, data)); break;
       case 'feedback': feedbackSheet(id); break;
@@ -726,21 +819,9 @@
       }
       case 'goal-del': if (confirm('Supprimer cet objectif ?')) { S.settings.races.splice(Number(b.dataset.i), 1); save(); closeSheet(); rerender(); } break;
       case 'goal-save': {
-        const i = Number(b.dataset.i);
-        const g = i >= 0 ? S.settings.races[i] : { id: 'g' + Date.now() };
-        const type = $('#gType').value;
-        const name = $('#gName').value.trim();
-        const date = $('#gDate').value;
-        if (!name || !date) { toast('Nom et date obligatoires.'); break; }
-        if (type === 'time' && !P.parseTime($('#gGoal').value)) { toast('Temps cible au format h:mm:ss.'); break; }
-        if (type === 'pace' && !P.parseTime($('#gPace').value)) { toast('Allure au format min:ss.'); break; }
-        if (type !== 'continuous' && !(parseFloat($('#gDist').value) > 0)) { toast('Distance obligatoire pour ce type d\'objectif.'); break; }
-        Object.assign(g, { name, short: name.length > 18 ? name.slice(0, 18) + '…' : name, date, surface: $('#gSurface').value, distance: parseFloat($('#gDist').value.replace(',', '.')) || 0, dplus: Number($('#gDplus').value) || 0,
-          goalType: type, goal: $('#gGoal').value.trim(), goalPace: $('#gPace').value.trim(), goalMinutes: Number($('#gMin').value) || 30, enabled: $('#gOn').value === '1' });
-        if ($('#gVariant')) { const v = VV_VARIANTS[$('#gVariant').value]; Object.assign(g, { variant: Number($('#gVariant').value), distance: v.distance, dplus: v.dplus }); }
-        if (g.id === 'vv' || g.id === 'mca' || g.id === 'mcs') g.short = { vv: 'Veni Vici', mca: 'Martigues-Carro', mcs: 'Marseille-Cassis' }[g.id];
-        if (i < 0) S.settings.races.push(g);
-        save(); closeSheet(); rerender(); toast('Objectif enregistré, plan recalculé.'); break;
+        clearTimeout(autoSaveGoal.h);
+        if (!applyGoal(Number(b.dataset.i), false)) break;
+        closeSheet(); rerender(); toast('Objectif enregistré, plan recalculé.'); break;
       }
       case 'pause-add': openSheet(`<h2>Déclarer une pause</h2><div class="grid2"><label class="field">Du<input type="date" id="pzFrom" value="${M.t}"></label><label class="field">Au<input type="date" id="pzTo" value="${P.iso(P.addDays(P.parseDate(M.t), 6))}"></label></div>
         <label class="field">Raison<select id="pzReason"><option>maladie</option><option>blessure</option><option>vacances</option><option>autre</option></select></label>
@@ -759,12 +840,41 @@
       case 'other-cancel': S.otherLog[id] = { cancelled: true }; save(); closeSheet(); rerender(); break;
       case 'os-add': S.settings.otherSports.push({ day: 0, sport: 'Badminton', minutes: 60, intensity: 'moyenne' }); save(); rerender(); break;
       case 'os-del': S.settings.otherSports.splice(Number(b.dataset.i), 1); save(); rerender(); break;
-      case 'export': download(`run-to-win-sauvegarde-${M.t}.json`, new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })); break;
-      case 'import': $('#backupInput').click(); break;
-      case 'reset': if (confirm('Effacer toutes les données (séances, profil, réglages) ?')) { localStorage.removeItem(KEY); S = DEFAULT(); rerender(); } break;
+      case 'export': exportBackup(); break;
+      case 'import': $('#backupInput').value = ''; $('#backupInput').click(); break;
+      case 'diag': runDiag(); break;
+      case 'reset': if (confirm('Effacer toutes les données (séances, profil, réglages) ?')) { ST.lsSet(KEY + '.avant-effacement', JSON.stringify(S)); S = DEFAULT(); save(); rerender(); } break;
       default: break;
     }
   });
+  // Renvoie l'index de l'objectif enregistré (+1), ou 0 si le formulaire est incomplet.
+  function applyGoal(i, silent) {
+    const fail = (m) => { if (!silent) toast(m); return 0; };
+    const type = $('#gType').value;
+    const name = $('#gName').value.trim();
+    const date = $('#gDate').value;
+    if (!name || !date) return fail('Nom et date obligatoires.');
+    if (type === 'time' && !P.parseTime($('#gGoal').value)) return fail('Temps cible au format h:mm:ss.');
+    if (type === 'pace' && !P.parseTime($('#gPace').value)) return fail('Allure au format min:ss.');
+    if (type !== 'continuous' && !(parseFloat($('#gDist').value.replace(',', '.')) > 0)) return fail('Distance obligatoire pour ce type d\'objectif.');
+    const g = i >= 0 ? S.settings.races[i] : { id: 'g' + Date.now() };
+    if (!g) return 0;
+    Object.assign(g, { name, short: name.length > 18 ? name.slice(0, 18) + '…' : name, date, surface: $('#gSurface').value, distance: parseFloat($('#gDist').value.replace(',', '.')) || 0, dplus: Number($('#gDplus').value) || 0,
+      goalType: type, goal: $('#gGoal').value.trim(), goalPace: $('#gPace').value.trim(), goalMinutes: Number($('#gMin').value) || 30, enabled: $('#gOn').value === '1' });
+    if ($('#gVariant')) { const v = VV_VARIANTS[$('#gVariant').value]; Object.assign(g, { variant: Number($('#gVariant').value), distance: v.distance, dplus: v.dplus }); }
+    if (g.id === 'vv' || g.id === 'mca' || g.id === 'mcs') g.short = { vv: 'Veni Vici', mca: 'Martigues-Carro', mcs: 'Marseille-Cassis' }[g.id];
+    if (i < 0) S.settings.races.push(g);
+    save();
+    return S.settings.races.indexOf(g) + 1;
+  }
+  // Un objectif existant s'enregistre dès qu'il est valide ; un nouvel objectif attend le bouton.
+  const inGoalForm = (el) => !!(el && el.closest && el.closest('#sheetBody') && $('[data-goalform]'));
+  function autoSaveGoal() {
+    const f = $('[data-goalform]'); if (!f) return;
+    const i = Number(f.dataset.goalform);
+    if (i < 0) return;
+    if (applyGoal(i, true)) { pendingRender = true; }
+  }
   function otherForm(o, id) {
     return `<h2>${id ? 'Modifier' : 'Ajouter'} une séance d'un autre sport</h2>
       <div class="grid2"><label class="field">Date<input type="date" id="otDate" value="${esc(o.date)}"></label><label class="field">Sport<input id="otSport" value="${esc(o.sport)}"></label>
@@ -776,12 +886,7 @@
   document.addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.id === 'fileInput' && t.files[0]) { importActivity(t.files[0]); return; }
-    if (t.id === 'backupInput' && t.files[0]) {
-      t.files[0].text().then((txt) => {
-        try { const d = JSON.parse(txt); if (d.v !== 1) throw new Error('format'); localStorage.setItem(KEY, txt); S = load(); rerender(); toast('Sauvegarde importée.'); } catch (e) { toast('Fichier de sauvegarde invalide.'); }
-      });
-      return;
-    }
+    if (t.id === 'backupInput' && t.files[0]) { importBackup(t.files[0]); return; }
     if (t.dataset.day !== undefined) {
       const d = Number(t.dataset.day);
       const days = new Set(S.settings.days);
@@ -798,7 +903,8 @@
       save(); rerender(); return;
     }
     if (t.dataset.pref) { S.prefs[t.dataset.pref] = t.checked; save(); return; }
-    if (t.dataset.prof) { S.profile[t.dataset.prof] = t.value.trim(); save(); rerender(); return; }
+    if (t.dataset.prof) { commitField(t); save(); softRerender(); return; }
+    if (inGoalForm(t)) { autoSaveGoal(); return; }
     if (t.dataset.race !== undefined) {
       const r = S.settings.races[Number(t.dataset.race)], f = t.dataset.f;
       if (f === 'enabled') r.enabled = t.checked;
@@ -808,13 +914,48 @@
       else r[f] = Number(String(t.value).replace(',', '.')) || r[f];
       save(); rerender(); return;
     }
+    if (t.dataset.os !== undefined) { commitField(t); save(); softRerender(); }
+  });
+  // Les champs texte s'enregistrent à chaque frappe : sur iPhone, l'évènement « change » n'arrive
+  // qu'à la perte du focus, ce qui n'a pas lieu si on change d'onglet ou quitte l'appli clavier ouvert.
+  function commitField(t) {
+    if (!t || !t.dataset) return false;
+    if (t.dataset.prof) { S.profile[t.dataset.prof] = t.value.trim(); return true; }
     if (t.dataset.os !== undefined) {
       const o = S.settings.otherSports[Number(t.dataset.os)], f = t.dataset.f;
-      o[f] = f === 'day' || f === 'minutes' ? Number(t.value) : t.value;
-      save(); rerender();
+      if (!o) return false;
+      if (f === 'day') o.day = Number(t.value);
+      else if (f === 'minutes') { const n = Number(t.value); if (!(n > 0)) return false; o.minutes = n; } else o[f] = t.value;
+      return true;
     }
-  });
+    return false;
+  }
+  const isTyping = (el) => !!(el && el.closest && el.closest('#view, #sheet') && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'file', 'button'].includes(el.type))));
+  // Pas de re-rendu pendant la saisie : il détruirait le champ en cours (et la frappe avec).
+  let pendingRender = false;
+  function softRerender() {
+    setTimeout(() => { if (isTyping(document.activeElement)) { pendingRender = true; return; } pendingRender = false; rerender(); }, 0);
+  }
+  // Re-rendre entre l'appui et le relâchement remplacerait le bouton touché et le toucher serait perdu.
+  let pointerDown = false;
+  const renderIfIdle = () => { if (pendingRender && !pointerDown && !isTyping(document.activeElement)) { pendingRender = false; rerender(); } };
+  document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+  const release = () => { pointerDown = false; setTimeout(renderIfIdle, 300); };
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
+  document.addEventListener('focusout', () => setTimeout(renderIfIdle, 60));
+  function flush() {
+    const a = document.activeElement;
+    if (commitField(a)) { save(); return; }
+    if (inGoalForm(a)) { autoSaveGoal(); return; }
+    if (saveTimer) save();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  window.addEventListener('pagehide', flush);
   document.addEventListener('input', (ev) => {
+    const t = ev.target;
+    if (t.dataset && (t.dataset.prof || t.dataset.os !== undefined)) { if (commitField(t)) saveSoon(); return; }
+    if (inGoalForm(t)) { clearTimeout(autoSaveGoal.h); autoSaveGoal.h = setTimeout(autoSaveGoal, 400); return; }
     if (['pcD', 'pcDp', 'pcT', 'pcP'].includes(ev.target.id)) {
       if (ev.target.id === 'pcT') $('#pcT').dataset.touched = ev.target.value ? '1' : '';
       if (ev.target.id === 'pcP' && ev.target.value) { $('#pcT').dataset.touched = ''; }
@@ -824,5 +965,5 @@
 
   window.App = { state: () => S, model: () => M, rerender, feedbackSheet, toast, findSession };
   rerender();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 })();
