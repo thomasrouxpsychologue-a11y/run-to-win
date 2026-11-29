@@ -13,13 +13,12 @@
 
   function stepLine(seg) {
     const t = seg.t || {};
-    const label = (seg.label || '').replace(/[-\n]/g, ' ');
+    const label = (seg.label || '').replace(/\d+([.,]\d+)?\s*(km|min|m|s|h)\b/gi, '').replace(/[-\n\d]/g, ' ').replace(/\s+/g, ' ').trim();
     const len = seg.d ? dur(seg.d) : (seg.km ? `${seg.km}km` : dur(seg.est || 600));
     let target;
     if (t.pace) target = `${pace(t.pace[0])}-${pace(t.pace[1])}/km Pace`;
     else if (t.zone) target = t.zone[0] === t.zone[1] ? `Z${t.zone[0]} HR` : `Z${t.zone[0]}-Z${t.zone[1]} HR`;
-    const rpe = t.rpe ? ` RPE ${t.rpe[0] === t.rpe[1] ? t.rpe[0] : t.rpe.join('-')}` : '';
-    return `- ${label}${rpe} ${len}${target ? ' ' + target : ''}`;
+    return `- ${label} ${len}${target ? ' ' + target : ''}`;
   }
 
   // Texte au format du constructeur de séances d'Intervals.icu (répétitions « Nx »).
@@ -44,11 +43,15 @@
     }));
   }
 
+  function rpeLine(session) {
+    const r = (session.targets || []).map((t) => t && t.rpe).filter(Boolean);
+    return r.length ? `${Math.min(...r.map((x) => x[0]))} à ${Math.max(...r.map((x) => x[1]))} sur 10` : '—';
+  }
   function eventFor(session) {
     return {
       category: 'WORKOUT', type: 'Run', start_date_local: `${session.date}T00:00:00`,
       name: session.title.slice(0, 80), external_id: `rtw-${session.id}`,
-      description: `${session.desc}\n\n${workoutText(session)}`,
+      description: `${session.desc}\nEffort cible (RPE) : ${rpeLine(session)}\n\n${workoutText(session)}`,
     };
   }
 

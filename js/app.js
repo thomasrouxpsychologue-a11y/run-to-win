@@ -401,7 +401,7 @@
 
   // ---------- Vue : Montre ----------
   function viewWatch() {
-    const next7 = M.all.filter((s) => s.date >= M.t && s.date <= P.iso(P.addDays(P.parseDate(M.t), 13)) && s.segments.length && !s.raceDay);
+    const next7 = upcoming(14);
     return `<div class="card"><h2>Amazfit Cheetah 2 Ultra : via Intervals.icu</h2>
       <p class="muted">Zepp n'importe pas de fichiers de séance (FIT, TCX…). Le chemin le plus simple et gratuit : l'appli envoie les séances dans ton calendrier Intervals.icu, qui les synchronise vers Zepp, puis vers la montre.</p>
       <ol>
@@ -628,7 +628,15 @@
   }
 
   // ---------- Exports ----------
-  function download(name, blob) {
+  async function download(name, blob) {
+    const cap = window.Capacitor;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins.Filesystem && cap.Plugins.Share) {
+      // Les liens de téléchargement ne marchent pas dans la WebView Android : fichier temporaire + partage.
+      const b64 = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+      const w = await cap.Plugins.Filesystem.writeFile({ path: name, data: b64, directory: 'CACHE' });
+      try { await cap.Plugins.Share.share({ title: name, files: [w.uri] }); } catch (e) { /* partage annulé */ }
+      return;
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -638,7 +646,9 @@
     return F.encodeWorkout(F.workoutName(s), IV.withTargets(s), { notes: s.title }).bytes;
   }
   function upcoming(days) {
-    const lim = P.iso(P.addDays(P.parseDate(M.t), days - 1));
+    const first = M.all.find((s) => s.date >= M.t);
+    const from = first ? first.date : M.t;
+    const lim = P.iso(P.addDays(P.parseDate(from), days - 1));
     return M.all.filter((s) => s.date >= M.t && s.date <= lim && s.segments.length && !s.raceDay);
   }
 
@@ -692,7 +702,7 @@
       case 'fit-zip': {
         const list = upcoming(14);
         if (!list.length) { toast('Aucune séance dans les 14 prochains jours.'); break; }
-        download(`run-to-win-${M.t}.zip`, new Blob([F.zip(list.map((s) => ({ name: F.fileName(s), data: fitFor(s) })))], { type: 'application/zip' }));
+        download(`run-to-win-${list[0].date}.zip`, F.zip(list.map((s) => ({ name: F.fileName(s), bytes: fitFor(s) }))));
         break;
       }
       case 'iv-text': {

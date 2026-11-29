@@ -210,3 +210,10 @@ test('cibles : chaque segment a une zone et un RPE, les allures suivent le nivea
   assert.equal(s.targets.length, s.segments.length);
   assert.ok(s.targets.every((t) => t.zone && t.rpe && t.hr));
 });
+
+test('date de début : aucune séance avant le début du plan', () => {
+  const st = E.replay({}, [], '2026-11-30');
+  const season = E.generate(Object.assign({}, SETTINGS, { startDate: '2026-12-20' }), st, '2026-11-30', {});
+  const first = season.weeks.flatMap((w) => w.sessions)[0];
+  assert.ok(first.date >= '2026-12-20', first.date);
+});

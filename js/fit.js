@@ -197,7 +197,7 @@
 
   function fileName(session) {
     const t = asciiFold(session.title).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-    return `${session.date}_S${String(session.week).padStart(2, '0')}_${t || 'seance'}.fit`;
+    return `${session.date}_${t || 'seance'}.fit`;
   }
   function workoutName(session) {
     const d = session.date.slice(5).replace('-', '/');
