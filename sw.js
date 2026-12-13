@@ -1,5 +1,5 @@
 // Cache hors ligne : toute l'appli et les voix sont stockées au premier chargement.
-const VERSION = 'rtw-6';
+const VERSION = 'rtw-7';
 const FILES = [
 "./",
 "index.html",
@@ -16,6 +16,7 @@ const FILES = [
 "js/reglages.js",
 "js/analysis.js",
 "js/charts.js",
+"js/watchsync.js",
 "js/cues.js",
 "js/engine.js",
 "js/fit.js",

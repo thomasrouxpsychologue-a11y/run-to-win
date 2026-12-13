@@ -287,7 +287,7 @@ test('analyse : résumé de fichier, plan compact et trace attachés aux résult
   const enriched = {};
   for (const [id, r] of Object.entries(real)) {
     enriched[id] = Object.assign({}, r, {
-      file: 'FIT', plan: [['walk', 90, 0, 0, 0], ['run', 60, 400, 440, 150]],
+      file: 'FIT', ivId: 'i' + id, plan: [['walk', 90, 0, 0, 0], ['run', 60, 400, 440, 150]],
       an: { v: 1, dur: 3600, dist: 9000, runSec: 3000, walkSec: 600, maxRun: 1500, nRuns: 3, avgHR: 175, maxHR: 199, zones: [0, 0, 600, 1800, 1200], dplus: 900, ef: 0.5, drift: 15, cad: 170, pva: [] },
     });
   }

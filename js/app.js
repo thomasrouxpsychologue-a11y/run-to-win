@@ -2,7 +2,7 @@
 // sauf l'envoi volontaire vers Intervals.icu avec la clé de l'utilisateur.
 (function () {
   'use strict';
-  const P = window.Plan, E = window.Engine, T = window.Targets, F = window.Fit, IV = window.Intervals, IM = window.Importers;
+  const P = window.Plan, E = window.Engine, T = window.Targets, F = window.Fit, IV = window.Intervals, IM = window.Importers, WS = window.WatchSync;
   const KEY = 'rtw.v1';
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,7 +28,8 @@
       ],
     },
     profile: { name: 'Thomas', dob: '', weight: '', height: '', hrMax: '', hrRest: '' },
-    results: {}, pauses: [], otherLog: {}, extraOthers: [], moves: {}, cache: {},
+    results: {}, pauses: [], otherLog: {}, extraOthers: [], moves: {}, cache: {}, freeRuns: {},
+    watch: { seen: {}, items: {}, lastSync: null },
     prefs: { named: true, gpsKm: false, intervalsKey: '' },
   });
 
@@ -39,7 +40,7 @@
       const raw = JSON.parse(txt);
       if (!raw || raw.v !== 1 || !raw.settings) return null;
       const d = DEFAULT();
-      return Object.assign(d, raw, { settings: Object.assign(d.settings, raw.settings), profile: Object.assign(d.profile, raw.profile), prefs: Object.assign(d.prefs, raw.prefs) });
+      return Object.assign(d, raw, { settings: Object.assign(d.settings, raw.settings), profile: Object.assign(d.profile, raw.profile), prefs: Object.assign(d.prefs, raw.prefs), watch: Object.assign(d.watch, raw.watch) });
     } catch (e) { return null; }
   }
   const boot = { found: false, unreadable: false, restored: false, savedAt: 0 };
@@ -209,6 +210,7 @@
         <div style="text-align:right"><div class="big">J-${days}</div></div></div>
         <div class="verdict ${A.a.level}"><b>Objectif ${esc(E.goalLabel(A.race))} : probabilité ${probTxt(A.a.prob)}.</b> ${A.a.type === 'continuous' ? '' : `Pronostic actuel : ${P.fmtGoal(A.a.predicted)}.`} ${esc(A.a.verdict)}${A.a.lowData ? ' <i>Données insuffisantes pour un pronostic fiable.</i>' : ''}</div></div>`;
     }
+    h += watchCards();
     if (t < S.settings.startDate) {
       h += `<div class="card"><h2>Préparation avant le ${P.fmtDate(S.settings.startDate, true)}</h2><div class="muted">Le plan démarre le ${P.fmtDate(S.settings.startDate)} (J-${P.daysBetween(P.parseDate(t), P.parseDate(S.settings.startDate))}). D'ici là, 3 fois par semaine : 30 à 40 min de marche rapide, et 2 fois 10 min de renforcement (mollets, gainage, squats). Ça prépare les tendons ; le badminton entretient déjà le cardio.</div></div>`;
     }
@@ -457,6 +459,14 @@
       <label class="field">Clé API Intervals.icu<input id="ivKey" type="password" autocomplete="off" value="${esc(S.prefs.intervalsKey)}" placeholder="colle ta clé ici"></label>
       <button class="btn green block" data-act="iv-push">Envoyer les 14 prochains jours (${next7.length} séances)</button>
       <div class="muted small" style="margin-top:6px">Testé jusqu'à l'autorisation (le serveur Intervals.icu accepte les appels depuis l'appli) ; pas testé avec un vrai compte ni sur une vraie montre. Si ça échoue, utilise le texte à copier (fiche de séance › « Texte Intervals.icu ») dans le constructeur de séance d'Intervals.icu.</div>
+      <h3>Retour automatique de tes séances (montre → appli)</h3>
+      <ol class="small">
+        <li>Dans Intervals.icu (Safari) : <b>Settings › Connections › Amazfit</b>, coche <b>Download activities</b> et connecte-toi avec <b>le même compte que dans Zepp</b> (même méthode : e-mail, Google ou Apple).</li>
+        <li>La clé API ci-dessus sert aussi à relire tes séances. Elle reste sur ce téléphone.</li>
+        <li>Après une séance : ouvre <b>Zepp</b> (la montre se synchronise), puis cette appli. La séance apparaît dans <b>Aujourd'hui</b> (« Séance trouvée sur ta montre ») : ajoute ton ressenti et valide.</li>
+      </ol>
+      <div class="row"><button class="btn sm" data-act="ws-sync">Synchroniser maintenant</button><button class="btn sm alt" data-act="iv-diag-go">Tester la connexion</button></div>
+      <div class="muted small" style="margin-top:6px">Passe par la connexion <b>Amazfit</b> d'Intervals.icu, pas par Strava : Strava interdit la relecture de ses activités.</div>
       <details><summary>Secours : créer la séance à la main dans Zepp</summary>
       <ol><li>Zepp › <b>Activité › Plus › Entraînement › Modèles d'entraînement</b> › Course.</li>
       <li>Ajoute un échauffement, puis un bloc <b>Intervalles</b> : travail (durée de course), récupération (durée de marche), nombre de répétitions. Mets la cible d'allure ou de FC indiquée dans la fiche.</li>
@@ -489,6 +499,8 @@
   const mmss = (sec) => (sec == null || !isFinite(sec) ? '—' : P.fmtClock(Math.round(sec)));
   const paceTxt = (sec) => (sec && isFinite(sec) ? `${mmss(sec)}/km` : '—');
   const trackKey = (id) => 'track:' + id;
+  const R = (id) => S.results[id] || (S.freeRuns || {})[id];
+  const analysedRuns = () => Object.values(E.training(S.results)).concat(Object.values(S.freeRuns || {}));
   function planCompact(s) {
     return s.segments.map((g, i) => {
       const t = s.targets && s.targets[i];
@@ -519,17 +531,17 @@
   }
 
   function historyCard() {
-    const list = Object.values(E.training(S.results)).sort((a, b) => b.date.localeCompare(a.date));
+    const list = analysedRuns().sort((a, b) => b.date.localeCompare(a.date));
     return `<div class="card"><h2>Mes séances</h2>${list.length ? list.slice(0, 40).map((r) => `<div class="sess done" data-act="analysis" data-id="${esc(r.id)}" style="cursor:pointer">
       <div class="d">${P.DAY_SHORT[(P.parseDate(r.date).getDay() + 6) % 7]}<b>${P.parseDate(r.date).getDate()}</b></div>
       <div class="grow"><div class="t">${esc(r.title || r.role)}</div>
-      <div class="tg">${P.fmtDate(r.date)} · ${r.durationSec ? P.fmtHM(r.durationSec / 60) : '—'}${r.distance ? ` · ${(r.distance / 1000).toFixed(2).replace('.', ',')} km` : ''}${r.rpe ? ` · RPE ${r.rpe}` : ''} · ${esc(r.outcomeLabel || '')}${r.an ? ' · 📈 fichier' : ''}</div></div><span class="muted">›</span></div>`).join('') : '<div class="muted">Aucune séance saisie pour l\'instant.</div>'}
+      <div class="tg">${P.fmtDate(r.date)} · ${r.durationSec ? P.fmtHM(r.durationSec / 60) : '—'}${r.distance ? ` · ${(r.distance / 1000).toFixed(2).replace('.', ',')} km` : ''}${r.rpe ? ` · RPE ${r.rpe}` : ''} · ${esc(r.outcomeLabel || '')}${r.an ? ' · 📈 fichier' : ''}${r.free ? ' · hors plan' : ''}</div></div><span class="muted">›</span></div>`).join('') : '<div class="muted">Aucune séance saisie pour l\'instant.</div>'}
       <div class="muted small">Touche une séance pour son analyse détaillée.</div></div>`;
   }
 
   // Fiche d'analyse d'une séance.
   async function analysisSheet(id) {
-    const r = S.results[id];
+    const r = R(id);
     if (!r) return;
     openSheet('<div class="muted">Chargement de l\'analyse…</div>');
     const tr = await loadTrack(id);
@@ -612,7 +624,7 @@
   }
   let anTarget = null;
   async function importForAnalysis(file) {
-    const id = anTarget, r = S.results[id];
+    const id = anTarget, r = R(id);
     if (!r) return;
     try {
       const act = await IM.readFile(file);
@@ -626,7 +638,7 @@
   // ---------- Tendances ----------
   let trendCache = null;
   function weekBins() {
-    const res = Object.values(E.training(S.results));
+    const res = analysedRuns();
     if (!res.length) return null;
     const first = res.map((r) => r.date).sort()[0];
     const from = P.mondayOf(P.parseDate(first < S.settings.startDate ? first : S.settings.startDate));
@@ -722,6 +734,153 @@
   }
   const f1 = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
+  // ---------- Montre : récupération automatique via Intervals.icu ----------
+  const actCache = {};
+  let syncing = false, lastAuto = 0;
+  function watchCandidates(from) {
+    const ids = new Set(), out = [];
+    for (const s of Object.values(S.cache).concat(M.all)) {
+      if (!s || ids.has(s.id)) continue;
+      ids.add(s.id);
+      if (S.results[s.id] || s.date < from || s.date > M.t || (!s.raceDay && !(s.segments || []).length)) continue;
+      out.push(s);
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function intensityOf(hr) {
+    const z = T.zones(S.profile);
+    if (!z || !hr) return 'moyenne';
+    return hr >= z[3].lo ? 'haute' : hr >= z[1].lo ? 'moyenne' : 'faible';
+  }
+  async function syncWatch(manual) {
+    const key = S.prefs.intervalsKey;
+    if (!key) { if (manual) toast('Colle d\'abord ta clé API Intervals.icu (onglet Montre).', 6000); return; }
+    if (syncing) return;
+    if (!manual && (Date.now() - lastAuto < 10 * 60e3 || navigator.onLine === false)) return;
+    syncing = true; lastAuto = Date.now();
+    if (manual && $('#wsLine')) $('#wsLine').textContent = 'Synchronisation…';
+    try {
+      if (!M) compute();
+      const from = WS.since(S.watch.lastSync, M.t);
+      const list = await WS.fetchActivities(key, from, M.t);
+      const imported = new Set(Object.values(S.results).concat(Object.values(S.freeRuns)).map((r) => r.ivId).filter(Boolean));
+      const news = WS.fresh(list, S.watch, imported);
+      let nNew = 0, nEmpty = 0;
+      for (const it of news) {
+        if (it.kind === 'other') { S.watch.seen[it.id] = 'autre sport'; continue; }
+        if (it.kind === 'run' || it.kind === 'walk') {
+          const act = WS.streamsToActivity(it, await WS.fetchStreams(key, it.id));
+          if (act) { actCache[it.id] = act; it.status = 'new'; it.hasHR = act.hasHR; nNew++; } else { it.status = 'empty'; it.why = 'nostreams'; nEmpty++; }
+        } else if (it.kind === 'stub') { it.status = 'empty'; it.why = 'restricted'; nEmpty++; } else { it.status = 'new'; nNew++; }
+        S.watch.items[it.id] = it;
+      }
+      const runs = news.filter((it) => it.status === 'new' && (it.kind === 'run' || it.kind === 'walk'));
+      const claimed = new Set(Object.values(S.watch.items).map((i) => i.sessionId).filter(Boolean));
+      const m = WS.match(runs, watchCandidates(WS.addDays(from, -3)).filter((s) => !claimed.has(s.id)), M.t);
+      for (const it of runs) Object.assign(it, m[it.id]);
+      S.watch.lastSync = M.t; S.watch.lastAt = Date.now(); S.watch.error = null;
+      save(true);
+      if (manual) toast(nNew ? `${nNew} nouvelle(s) activité(s) trouvée(s) : voir « Aujourd'hui ».` : nEmpty ? 'Activité trouvée, mais sans données détaillées : voir le message dans « Aujourd\'hui ».' : 'Rien de nouveau sur Intervals.icu.', 6000);
+    } catch (e) {
+      S.watch.error = e.message; S.watch.lastAt = Date.now(); save(true);
+      if (manual) toast(e.message, 8000);
+    } finally { syncing = false; softRerender(); }
+  }
+  const MANUAL_FIT = 'Ouvre intervals.icu dans Safari › l\'activité › onglet <b>Data</b> › <b>Download FIT</b> (fichier original) › « Enregistrer dans Fichiers », puis dans l\'appli : <b>Saisir le résultat › Importer le fichier de la montre</b>.';
+  function watchCards() {
+    if (!S.prefs.intervalsKey) return '';
+    const rank = (it) => (it.status === 'empty' ? 2 : it.kind === 'racket' ? 1 : 0);
+    const items = Object.values(S.watch.items).sort((a, b) => rank(a) - rank(b) || String(b.start).localeCompare(String(a.start)));
+    const when = S.watch.lastAt ? new Date(S.watch.lastAt).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+    let h = `<div class="card"><div class="row"><div class="grow small" id="wsLine">⌚ Montre (via Intervals.icu) : ${when ? `dernière synchro ${esc(when)}` : 'pas encore synchronisée'}${S.watch.error ? `<div style="color:var(--bad)">${esc(S.watch.error)}</div>` : ''}</div><button class="btn sm alt" data-act="ws-sync">Synchroniser</button></div>`;
+    for (const it of items) {
+      const day = `${P.DAY_NAMES[(P.parseDate(it.date).getDay() + 6) % 7]} ${P.fmtDate(it.date)}`;
+      const facts = [it.dur ? P.fmtHM(it.dur / 60) : null, it.dist && it.kind !== 'racket' ? (it.dist / 1000).toFixed(2).replace('.', ',') + ' km' : null, it.avgHR ? `FC ${it.avgHR}` : null].filter(Boolean).join(' · ');
+      if (it.status === 'empty') {
+        h += `<div class="verdict warn" style="margin-top:10px"><b>Activité du ${esc(day)}</b> (${esc(it.type || 'type inconnu')}, source : ${esc(WS.sourceName(it.source))}) trouvée, mais Intervals.icu ne donne pas son détail${it.why === 'restricted' ? ' : elle vient d\'une source qui interdit la relecture (Strava, et bientôt Garmin). Dans Intervals.icu, connecte plutôt <b>Amazfit</b> directement (Settings › Connections).' : ' (pas de courbe de FC ni de distance).'}<br>À la place : ${MANUAL_FIT}
+          <div class="row" style="margin-top:6px"><button class="btn sm alt" data-act="ws-ack" data-id="${esc(it.id)}">Compris</button></div></div>`;
+        continue;
+      }
+      if (it.kind === 'racket') {
+        h += `<div style="margin-top:12px"><b>⌚ ${esc(it.type || 'Sport de raquette')} trouvé sur ta montre</b><div class="muted small">${esc(day)} · ${esc(facts)}</div>
+          <div class="muted small">Le compter dans ta charge (à la place de la séance du planning ce jour-là, s'il y en a une) ?</div>
+          <div class="row" style="margin-top:6px"><button class="btn sm" data-act="ws-racket" data-id="${esc(it.id)}">Compter dans la charge</button><button class="btn sm alt" data-act="ws-ignore" data-id="${esc(it.id)}">Ignorer</button></div></div>`;
+        continue;
+      }
+      const sess = it.sessionId && !S.results[it.sessionId] ? findSession(it.sessionId) : null;
+      const near = watchCandidates(P.iso(P.addDays(P.parseDate(it.date), -7))).filter((s) => s.date <= P.iso(P.addDays(P.parseDate(it.date), 7)) && (!sess || s.id !== sess.id));
+      const opt = (v, l, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(l)}</option>`;
+      h += `<div style="margin-top:12px"><b>⌚ Séance trouvée sur ta montre</b><div class="muted small">${esc(day)} · ${it.kind === 'walk' ? 'marche' : 'course'} · ${esc(facts)}${it.hasHR === false ? ' · pas de FC' : ''}</div>
+        <div class="small" style="margin:4px 0">${sess ? `Correspond à : <b>${esc(sess.title)}</b> (${it.diff ? `prévue le ${P.fmtDate(sess.date)}` : 'prévue ce jour-là'})` : 'Aucune séance prévue non saisie autour de cette date.'}</div>
+        <select data-ws="${esc(it.id)}" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg)">
+          ${sess ? opt(sess.id, `${P.fmtDate(sess.date)} : ${sess.title}`, true) : ''}${near.map((s) => opt(s.id, `${P.fmtDate(s.date)} : ${s.title}`)).join('')}
+          ${opt('libre', 'Séance libre (hors plan, compte dans la charge)', !sess)}${opt('analyse', 'Analyse seulement (ne compte pas)')}</select>
+        <div class="row" style="margin-top:6px"><button class="btn sm" data-act="ws-go" data-id="${esc(it.id)}">Valider</button><button class="btn sm alt" data-act="ws-ignore" data-id="${esc(it.id)}">Ignorer</button></div>
+        <div class="muted small">${sess ? 'Séance du plan : tu ajoutes seulement ton ressenti (et une douleur éventuelle), le reste est pré-rempli.' : 'Séance libre : compte dans ta charge, pas dans la progression du plan. Analyse seulement : juste les graphiques.'}</div></div>`;
+    }
+    return h + '</div>';
+  }
+  async function watchGo(id) {
+    const it = S.watch.items[id];
+    if (!it) return;
+    const sel = [...document.querySelectorAll('select[data-ws]')].find((x) => x.dataset.ws === id);
+    const choice = sel ? sel.value : it.sessionId || 'libre';
+    let act = actCache[id];
+    if (!act) {
+      toast('Récupération des données de la montre…');
+      try { act = WS.streamsToActivity(it, await WS.fetchStreams(S.prefs.intervalsKey, id)); } catch (e) { toast(e.message, 8000); return; }
+      if (act) actCache[id] = act;
+    }
+    if (!act) { it.status = 'empty'; it.why = 'nostreams'; save(true); rerender(); return; }
+    if (choice === 'libre' || choice === 'analyse') { await saveFree(it, act, choice); return; }
+    const s = findSession(choice);
+    if (!s) return;
+    if (S.results[s.id] && !confirm('Cette séance a déjà une saisie : la remplacer par les données de la montre ?')) return;
+    feedbackSheet(s.id, null, { watch: true });
+    FB.watchId = id;
+    applyActivity(act);
+  }
+  async function saveFree(it, act, how) {
+    const id = 'libre-' + it.id;
+    const r = { id, date: it.date, free: how, title: `${it.kind === 'walk' ? 'Marche' : 'Course'} hors plan (montre)`, durationSec: act.duration || null, distance: act.distance || null, avgHR: act.avgHR || null, ivId: it.id, savedAt: new Date().toISOString(), outcomeLabel: how === 'libre' ? 'séance libre' : 'analyse seulement' };
+    S.freeRuns[id] = r;
+    await storeTrack(id, act, r);
+    if (how === 'libre') S.extraOthers.push({ id: 'iv-' + it.id, date: it.date, sport: it.kind === 'walk' ? 'Marche (montre)' : 'Course libre (montre)', minutes: Math.round((act.duration || 0) / 60), intensity: intensityOf(act.avgHR) });
+    S.watch.seen[it.id] = how; delete S.watch.items[it.id];
+    save(); rerender();
+    toast(how === 'libre' ? 'Séance libre ajoutée : elle compte dans la charge, pas dans la progression du plan. Analyse dans Progrès › Mes séances.' : 'Ajoutée à l\'analyse seulement (Progrès › Mes séances). Le plan ne change pas.', 7000);
+  }
+  function watchRacket(id) {
+    const it = S.watch.items[id];
+    if (!it) return;
+    const minutes = Math.round((it.dur || 0) / 60);
+    const sched = M.others.find((o) => o.date === it.date && o.implicit && /badminton/i.test(o.sport));
+    if (sched) S.otherLog[sched.id] = { date: it.date, sport: sched.sport, minutes, intensity: sched.intensity };
+    else S.extraOthers.push({ id: 'iv-' + id, date: it.date, sport: it.type || 'Badminton', minutes, intensity: intensityOf(it.avgHR) });
+    S.watch.seen[id] = 'charge'; delete S.watch.items[id];
+    save(); rerender();
+    toast(`${minutes} min comptées dans ta charge${sched ? ' (à la place des ' + sched.minutes + ' min du planning)' : ''}.`, 6000);
+  }
+  async function runIvDiag() {
+    const el = $('#ivDiag');
+    if (!el) return;
+    if (!S.prefs.intervalsKey) { el.innerHTML = '<b style="color:var(--bad)">Pas de clé API</b> : colle-la dans l\'onglet Montre.'; return; }
+    el.textContent = 'Test en cours…';
+    const ok = (b) => (b ? '<b style="color:var(--ok)">OK</b>' : '<b style="color:var(--bad)">échec</b>');
+    try {
+      const d = await WS.diagnose(S.prefs.intervalsKey, M.t);
+      const kinds = { run: 'course', walk: 'marche', racket: 'raquette', other: 'autre', stub: 'vide' };
+      let h = `Clé API ${ok(d.auth)} · ${d.n} activité(s) sur 30 jours${d.n ? ` (${Object.entries(d.kinds).map(([k, n]) => `${n} ${kinds[k] || k}`).join(', ')})` : ''}<br>Sources : ${Object.entries(d.sources).map(([k, n]) => `${esc(k)} (${n})`).join(', ') || '—'}`;
+      if (d.tested) h += `<br>Détail de la plus récente (${P.fmtDate(d.tested.date)}, ${esc(WS.sourceName(d.tested.source))}) : ${d.streams.ok ? `${ok(true)} ${d.streams.points} points · FC ${d.streams.hr ? 'oui' : 'non'} · distance ${d.streams.dist ? 'oui' : 'non'} · altitude ${d.streams.alt ? 'oui' : 'non'} · cadence ${d.streams.cad ? 'oui' : 'non'}` : `<b style="color:var(--bad)">vide</b>`}`;
+      h += '<br><b>' + (!d.n ? 'Aucune activité : dans Intervals.icu, vérifie Settings › Connections › Amazfit (même compte que Zepp), puis ouvre Zepp pour synchroniser la montre.'
+        : d.tested && d.streams.ok ? (d.streams.hr ? 'Tout fonctionne : tes séances arriveront automatiquement.' : 'Ça fonctionne, mais sans FC : vérifie que la montre mesure la FC pendant la séance.')
+          : d.tested ? `Les activités arrivent vides. ${MANUAL_FIT}` : d.stubs ? 'Seulement des activités vides (source restreinte, Strava probablement) : connecte Amazfit directement dans Intervals.icu.' : 'Aucune course ou marche récente pour tester le détail.') + '</b>';
+      el.innerHTML = h;
+    } catch (e) {
+      el.innerHTML = `${ok(false)} : ${esc(e.message)}`;
+    }
+  }
+
   // ---------- Séances de réglage (jamais enregistrées comme entraînement) ----------
   const RG = window.Reglages;
   const REG_KEY = 'rtw.reglages';
@@ -812,6 +971,8 @@
       <div class="muted small">Sur iPhone, l'icône de l'écran d'accueil et Safari ont chacun leurs propres données : utilise toujours le même accès (l'icône de préférence).</div>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="diag">Tester le stockage</button></div>
       <div id="diag" class="small" style="margin-top:6px"></div>
+      <div class="row" style="margin-top:8px"><button class="btn sm alt" data-act="iv-diag">Tester Intervals.icu</button></div>
+      <div id="ivDiag" class="small" style="margin-top:6px"></div>
       <h3>Sauvegarde</h3>
       <div class="muted small">${S.prefs.lastBackup ? `Dernière sauvegarde exportée : ${P.fmtDate(S.prefs.lastBackup)}.` : 'Aucune sauvegarde exportée pour l\'instant.'} Sur iPhone : Exporter › « Enregistrer dans Fichiers ». Pour restaurer : Importer › choisir le fichier.</div>
       <div class="row" style="margin-top:8px"><button class="btn sm alt" data-act="export">Exporter la sauvegarde</button><button class="btn sm alt" data-act="import">Importer une sauvegarde</button><button class="btn sm alt" data-act="reset" style="color:var(--bad)">Tout effacer</button></div>
@@ -844,14 +1005,14 @@
 
   // ---------- Saisie du résultat ----------
   let FB = null;
-  function feedbackSheet(id, fromPlayer) {
+  function feedbackSheet(id, fromPlayer, opts) {
     const s = findSession(id);
     if (!s) return;
     const prev = S.results[id] || {};
     FB = Object.assign({ id, rpe: prev.rpe || null, pain: !!prev.pain, mode: prev.mode || (fromPlayer ? 'player' : null) }, fromPlayer || {});
     const work = workIdx(s);
     const isTest = s.type === 'test', isRace = s.type === 'race';
-    openSheet(`<h2>${esc(s.title)}</h2><div class="muted small">${P.fmtDate(s.date, true)} · réponds sans arranger : le plan s'adapte à ce que tu saisis, pas à ce que tu aurais voulu faire.</div>
+    openSheet(`${opts && opts.watch ? `<div class="verdict ok"><b>⌚ Séance trouvée sur ta montre</b> : durée, distance, FC et arrêts sont pré-remplis. Ajoute ton ressenti (et une douleur éventuelle), vérifie, puis enregistre.</div>` : ''}<h2>${esc(s.title)}</h2><div class="muted small">${P.fmtDate(s.date, true)} · réponds sans arranger : le plan s'adapte à ce que tu saisis, pas à ce que tu aurais voulu faire.</div>
       ${fromPlayer ? `<div class="verdict">Minuteur : ${Math.round(fromPlayer.completion * 100)} % des segments de course tenus, ${fromPlayer.stops} arrêt(s) signalé(s)${fromPlayer.distance ? `, ${(fromPlayer.distance / 1000).toFixed(2)} km GPS` : ''}.</div>` : `
       <h3>Comment ça s'est passé ?</h3>
       <div class="row" id="fbMode">${[['all', 'Tout tenu'], ['some', '1-2 arrêts'], ['many', '3 arrêts ou +'], ['abort', 'Arrêtée avant la fin']].map(([k, l]) => `<button class="btn sm ${prev.mode === k ? '' : 'alt'}" data-mode="${k}">${l}</button>`).join('')}</div>`}
@@ -884,28 +1045,41 @@
     return `${Math.min(...w.map((x) => x[0]))} à ${Math.max(...w.map((x) => x[1]))}`;
   }
   async function importActivity(file) {
-    const s = findSession(FB.id);
     const out = $('#fbFile');
     out.textContent = 'Lecture du fichier…';
     try {
-      const act = await IM.readFile(file);
-      FB.activity = act;
-      if (act.avgHR) $('#fbHR').value = act.avgHR;
-      if (act.duration) $('#fbDur').value = Math.round(act.duration / 60);
-      if (act.distance) $('#fbDist').value = (act.distance / 1000).toFixed(2);
-      const per = IM.perSegment(act, s);
-      FB.perSeg = per;
-      let msg = `${act.format} lu : ${act.duration ? P.fmtHM(act.duration / 60) : '?'}${act.distance ? ', ' + (act.distance / 1000).toFixed(2) + ' km' : ''}${act.avgHR ? `, FC moy. ${act.avgHR} (max ${act.maxHR})` : ', pas de FC dans le fichier'}.`;
-      if (per) {
-        const an = analyseFile(s, per);
-        FB.fileAnalysis = an;
-        msg += ` Segments de course où tu as marché ou ralenti nettement : ${an.stops}. ${an.paceVerdict === 'slow' ? 'Allures plus lentes que la cible.' : an.paceVerdict === 'fast' ? 'Allures plus rapides que la cible.' : an.paceVerdict === 'ok' ? 'Allures dans la cible.' : ''}`;
-        msg += ' (Alignement par le temps depuis le début de l\'activité : lance la montre en même temps que la séance.)';
-      }
-      out.textContent = msg;
+      applyActivity(await IM.readFile(file));
     } catch (e) {
       out.textContent = 'Fichier non lu : ' + e.message;
     }
+  }
+  // Même chemin pour un fichier importé et une séance récupérée sur Intervals.icu.
+  function applyActivity(act) {
+    const s = findSession(FB.id);
+    const out = $('#fbFile');
+    FB.activity = act;
+    if (act.avgHR) $('#fbHR').value = act.avgHR;
+    if (act.duration) $('#fbDur').value = Math.round(act.duration / 60);
+    if (act.distance) $('#fbDist').value = (act.distance / 1000).toFixed(2);
+    const per = IM.perSegment(act, s);
+    FB.perSeg = per;
+    let msg = `${act.format} lu : ${act.duration ? P.fmtHM(act.duration / 60) : '?'}${act.distance ? ', ' + (act.distance / 1000).toFixed(2) + ' km' : ''}${act.avgHR ? `, FC moy. ${act.avgHR} (max ${act.maxHR})` : ', pas de FC dans le fichier'}.`;
+    if (per) {
+      const an = analyseFile(s, per);
+      FB.fileAnalysis = an;
+      msg += ` Segments de course où tu as marché ou ralenti nettement : ${an.stops}. ${an.paceVerdict === 'slow' ? 'Allures plus lentes que la cible.' : an.paceVerdict === 'fast' ? 'Allures plus rapides que la cible.' : an.paceVerdict === 'ok' ? 'Allures dans la cible.' : ''}`;
+      msg += ' (Alignement par le temps depuis le début de l\'activité : lance la montre en même temps que la séance.)';
+      if (FB.mode !== 'player' && an.completion !== null && $('#fbMode')) {
+        FB.mode = an.stops === 0 ? 'all' : an.stops <= 2 ? 'some' : 'many';
+        $('#fbMode').querySelectorAll('button').forEach((x) => x.classList.toggle('alt', x.dataset.mode !== FB.mode));
+      }
+    }
+    const tr = AN.resample(act.samples || []);
+    if (tr && tr.cad && $('#fbCont') && !$('#fbCont').value) {
+      const lr = AN.longestRun(AN.runWalk(tr));
+      if (lr >= 10) $('#fbCont').value = P.fmtClock(Math.round(lr));
+    }
+    out.textContent = msg;
   }
   function analyseFile(s, per) {
     let stops = 0, n = 0, fast = 0, slow = 0, ok = 0;
@@ -946,6 +1120,8 @@
     };
     const prevR = S.results[s.id];
     if (prevR && prevR.an && !FB.activity) { r.an = prevR.an; r.file = prevR.file; }
+    const ivId = FB.watchId || (FB.activity && FB.activity.ivId) || (prevR && prevR.ivId);
+    if (ivId) { r.ivId = ivId; S.watch.seen[ivId] = 'séance'; delete S.watch.items[ivId]; }
     if (s.type === 'test') { r.testKm = s.testKm; r.testSec = P.parseTime($('#fbTest').value) || null; }
     if (s.type === 'race') { r.durationSec = P.parseTime($('#fbRace').value) || r.durationSec; }
     const cls = E.classify(r);
@@ -1116,6 +1292,13 @@
         break;
       }
       case 'analysis': analysisSheet(id); break;
+      case 'ws-sync': syncWatch(true); break;
+      case 'ws-go': watchGo(id); break;
+      case 'ws-racket': watchRacket(id); break;
+      case 'ws-ignore': S.watch.seen[id] = 'ignorée'; delete S.watch.items[id]; save(true); rerender(); break;
+      case 'ws-ack': S.watch.seen[id] = 'vide'; delete S.watch.items[id]; save(true); rerender(); break;
+      case 'iv-diag': runIvDiag(); break;
+      case 'iv-diag-go': tab = 'profile'; render(); setTimeout(() => { runIvDiag(); const d = $('#ivDiag'); if (d) d.scrollIntoView({ block: 'center' }); }, 50); break;
       case 'an-file': anTarget = id; $('#anInput').value = ''; $('#anInput').click(); break;
       case 'reg-open': regSheet(id); break;
       case 'reg-play': regPlay(id); break;
@@ -1238,6 +1421,7 @@
   function commitField(t) {
     if (!t || !t.dataset) return false;
     if (t.dataset.prof) { S.profile[t.dataset.prof] = t.value.trim(); return true; }
+    if (t.id === 'ivKey') { S.prefs.intervalsKey = t.value.trim(); return true; }
     if (t.dataset.os !== undefined) {
       const o = S.settings.otherSports[Number(t.dataset.os)], f = t.dataset.f;
       if (!o) return false;
@@ -1267,11 +1451,11 @@
     if (inGoalForm(a)) { autoSaveGoal(); return; }
     if (saveTimer) save();
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else setTimeout(() => syncWatch(false), 800); });
   window.addEventListener('pagehide', flush);
   document.addEventListener('input', (ev) => {
     const t = ev.target;
-    if (t.dataset && (t.dataset.prof || t.dataset.os !== undefined)) { if (commitField(t)) saveSoon(); return; }
+    if (t.dataset && (t.dataset.prof || t.dataset.os !== undefined) || t.id === 'ivKey') { if (commitField(t)) saveSoon(); return; }
     if (inGoalForm(t)) { clearTimeout(autoSaveGoal.h); autoSaveGoal.h = setTimeout(autoSaveGoal, 400); return; }
     if (['pcD', 'pcDp', 'pcT', 'pcP'].includes(ev.target.id)) {
       if (ev.target.id === 'pcT') $('#pcT').dataset.touched = ev.target.value ? '1' : '';
@@ -1280,7 +1464,8 @@
     }
   });
 
-  window.App = { state: () => S, model: () => M, rerender, feedbackSheet, toast, findSession };
+  window.App = { state: () => S, model: () => M, rerender, feedbackSheet, toast, findSession, syncWatch };
   rerender();
+  setTimeout(() => syncWatch(false), 1500);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 })();
