@@ -217,3 +217,46 @@ test('date de début : aucune séance avant le début du plan', () => {
   const first = season.weeks.flatMap((w) => w.sessions)[0];
   assert.ok(first.date >= '2026-12-20', first.date);
 });
+
+// ---------- Séances de réglage : aucun effet sur le moteur ----------
+require('../js/cues.js');
+require('../js/reglages.js');
+const { Reglages: RG, Cues: C } = globalThis;
+
+test('réglages : des séances de test, même mal finies, ne changent rien au moteur', () => {
+  const others = [{ date: '2027-01-06', minutes: 120, intensity: 'haute' }];
+  const real = simulate(6, '2026-11-30', (w, role) => ({ rpe: 5, completion: 1, durationSec: 1800 }));
+  const withTests = Object.assign({}, real);
+  for (const [i, d] of RG.LIST.entries()) {
+    const s = RG.session(d, day('2026-12-01', i * 5));
+    // Pire cas : saisie comme une séance ratée, longue, très dure, avec douleur.
+    withTests[s.id] = { id: s.id, reglage: true, date: s.date, role: 'frac1', type: 'frac', level: 0, completion: 0.1, stops: 9, rpe: 10, pain: true, durationSec: 7200, maxContinuous: 99 };
+    withTests[s.id + '-sans-drapeau'] = { id: s.id + '-sans-drapeau', date: s.date, role: 'long', type: 'endurance', completion: 0, rpe: 10, durationSec: 9000 };
+  }
+  const today = '2027-01-12';
+  const run = (results) => {
+    const st = E.replay(results, [], today, { others });
+    const season = T.annotate(E.generate(SETTINGS, st, today, { results, pauses: [] }), { dob: '1990-05-01' });
+    const nRes = Object.keys(E.training(results)).length;
+    return {
+      st, weeks: season.weeks, blocks: season.blocks,
+      assess: SETTINGS.races.map((r) => E.assess(r, st, today, nRes)),
+      load: E.load(results, others, '2026-12-01', today), acwr: E.acwr(results, others, today),
+    };
+  };
+  assert.deepEqual(run(withTests), run(real));
+  assert.equal(Object.keys(E.training(withTests)).length, Object.keys(real).length);
+});
+
+test('réglages : 6 à 8 séances courtes, identifiants séparés du plan, pas de rappel de saisie', () => {
+  assert.ok(RG.LIST.length >= 6 && RG.LIST.length <= 8, `${RG.LIST.length} séances`);
+  for (const d of RG.LIST) {
+    const s = RG.session(d, '2027-01-10');
+    assert.ok(s.id.startsWith('reglage-') && s.reglage && E.isReglage(s));
+    assert.ok(RG.total(d) <= 5 * 60, `${d.id} dure ${RG.total(d)} s`);
+    assert.ok(d.check.length >= 2, d.id);
+    const clips = C.build(s, { test: true }).voice.flatMap((v) => v.clips);
+    assert.ok(!clips.includes('note_app'), d.id);
+    assert.equal(s.targets.length, s.segments.length);
+  }
+});

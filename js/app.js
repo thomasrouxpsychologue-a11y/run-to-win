@@ -123,7 +123,7 @@
     const season = E.generate(engineSettings(), st, t, { results: S.results, pauses: S.pauses });
     E.applyMoves(season, S.moves);
     T.annotate(season, S.profile);
-    const nRes = Object.keys(S.results).length;
+    const nRes = Object.keys(E.training(S.results)).length;
     const order = S.settings.races.map((r) => r.id);
     const assessments = season.blocks.slice().sort((a, b) => a.race.date.localeCompare(b.race.date)).map((b) => ({ race: b.race, a: E.assess(b.race, st, t, nRes), ready: b.readyForRace }));
     const all = season.weeks.flatMap((w) => w.sessions);
@@ -197,7 +197,7 @@
     const t = M.t;
     const next = M.all.find((s) => s.date >= t && !S.results[s.id]);
     const todays = M.all.filter((s) => s.date === t && !S.results[s.id]);
-    const doneToday = Object.values(S.results).filter((r) => r.date === t);
+    const doneToday = Object.values(E.training(S.results)).filter((r) => r.date === t);
     const pend = pendingEntry();
     const A = M.assessments[0];
     const pendingDetrain = M.st.log.filter((l) => l.pending);
@@ -233,6 +233,7 @@
     h += milestoneCard();
     h += registrationReminder();
     h += otherSportsToday();
+    h += `<div class="card row"><div class="grow"><b>Séances de test / réglages</b><div class="muted small">Son, écran éteint, GPS, cardio, montre. Sans effet sur ton entraînement.</div></div><button class="btn sm alt" data-act="goto-reglages">Voir</button></div>`;
     return h;
   }
   function restAdvice() {
@@ -261,7 +262,7 @@
     return `<div class="verdict ${a.a.level}">${esc(a.a.reasoning)}</div>${rp ? `<div class="muted">Allure moyenne visée : ${T.fmtPace(rp.avgPace)}/km (${rp.useGoal ? 'objectif' : 'pronostic, l\'objectif étant peu probable'}). En côte, marche si l'effort dépasse 8/10.</div>` : ''}`;
   }
   function milestoneCard() {
-    const rec = Math.max(0, ...Object.values(S.results).map((r) => r.maxContinuous || 0));
+    const rec = Math.max(0, ...Object.values(E.training(S.results)).map((r) => r.maxContinuous || 0));
     const L = Math.min(E.TOP, Math.floor(M.st.L));
     const grad = M.st.L >= E.TOP;
     const steps = P.ENDURANCE.map((e, i) => `<span class="${i < L ? 'ok' : ''} ${i === L ? 'cur' : ''}">${e.cont ? e.cont + ' min' : P.fmtShort(e.r)}</span>`).join('');
@@ -480,6 +481,45 @@
       <div class="muted small">Les menus d'export Zepp changent selon les versions : si tu ne trouves pas, la saisie manuelle de la FC moyenne suffit.</div></div>`;
   }
 
+  // ---------- Séances de réglage (jamais enregistrées comme entraînement) ----------
+  const RG = window.Reglages;
+  const REG_KEY = 'rtw.reglages';
+  const regDone = () => { try { return JSON.parse(ST.lsGet(REG_KEY) || '{}') || {}; } catch (e) { return {}; } };
+  function viewReglages() {
+    const done = regDone();
+    return `<div class="card" id="reglages"><h2>Séances de test / réglages</h2>
+      <div class="muted small">Quelques minutes chacune, pour vérifier le son, l'écran éteint, le GPS, le cardio et la montre avant de vraies séances. <b>Rien n'est enregistré dans ton entraînement</b> : aucun effet sur le plan, la charge, le niveau ou les prévisions. Tu peux les faire dans le désordre, en partie seulement, et arrêter quand tu veux.</div>
+      ${RG.LIST.map((d) => `<div class="sess" data-act="reg-open" data-id="${d.id}" style="cursor:pointer"><div class="grow"><div class="t">${esc(d.title)}${done[d.id] ? ' <span class="pill">fait</span>' : ''}</div>
+        <div class="tg">${d.noPlay ? 'envoi à la montre' : `${Math.round(RG.total(d) / 60)} min`} · ${esc(d.where)}</div></div><span class="muted">›</span></div>`).join('')}</div>`;
+  }
+  function regSheet(id) {
+    const d = RG.find(id); if (!d) return;
+    const hasKey = !!S.prefs.intervalsKey;
+    openSheet(`<h2>Test : ${esc(d.title)}</h2>
+      <div class="muted small">${esc(d.where)} · ${d.noPlay ? 'mini-séance de 4 min sur la montre' : `${Math.round(RG.total(d) / 60)} min`} · rien n'est enregistré dans ton entraînement</div>
+      <p>${esc(d.what)}</p>
+      <h3>À vérifier</h3><ol class="small">${d.check.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
+      ${d.noPlay
+        ? `<div class="row"><button class="btn sm" data-act="reg-fit" data-id="${d.id}">Fichier FIT (Garmin)</button><button class="btn sm" data-act="reg-iv" data-id="${d.id}" ${hasKey ? '' : 'disabled'}>Envoyer à Intervals.icu</button></div>
+          ${hasKey ? '' : '<div class="muted small">Pour Intervals.icu, colle d\'abord ta clé API dans l\'onglet Montre.</div>'}`
+        : `<button class="btn block" data-act="reg-play" data-id="${d.id}">▶ Lancer le test</button>`}
+      <div class="muted small" style="margin-top:8px">Tu peux arrêter à tout moment : aucune séance « incomplète », aucune pénalité.</div>`);
+  }
+  function regPlay(id) {
+    const d = RG.find(id); if (!d) return;
+    closeSheet();
+    window.Player.open(RG.session(d, M.t), { named: false, gpsKm: !!d.gps, test: true }, (data) => regEnd(d, data));
+  }
+  function regEnd(d, data) {
+    const done = regDone(); done[d.id] = P.iso(new Date()); ST.lsSet(REG_KEY, JSON.stringify(done));
+    const sec = data && data.durationSec ? data.durationSec : 0;
+    openSheet(`<h2>Test terminé</h2><div class="muted small">${esc(d.title)} · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}${data && data.distance ? ` · ${(data.distance / 1000).toFixed(2)} km` : ''}${data && data.avgHR ? ` · ${data.avgHR} bpm` : ''}</div>
+      <p>Rien n'a été enregistré dans ton entraînement.</p>
+      <h3>As-tu pu vérifier ?</h3><ol class="small">${d.check.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
+      <div class="row"><button class="btn alt grow" data-act="reg-play" data-id="${d.id}">Refaire</button><button class="btn grow" data-act="close">OK</button></div>`);
+    if (tab === 'profile') render();
+  }
+
   // ---------- Vue : Profil ----------
   function viewProfile() {
     const p = S.profile;
@@ -507,6 +547,7 @@
       <label class="row small" style="margin-top:8px"><input type="checkbox" data-set="impactLimited" ${S.settings.impactLimited ? 'checked' : ''}> Progression prudente de l'impact (recommandé : ton cardio est meilleur que ta tolérance à la course)</label>
       <label class="row small"><input type="checkbox" data-set="cautious" ${S.settings.cautious ? 'checked' : ''}> Semaine allégée toutes les 3 semaines au lieu de 4</label></div>
 
+      ${viewReglages()}
       <div class="card"><h2>Guidage vocal</h2>
       <label class="row"><input type="checkbox" data-pref="named" ${S.prefs.named ? 'checked' : ''}> Annonces avec ton prénom</label>
       <label class="row"><input type="checkbox" data-pref="gpsKm" ${S.prefs.gpsKm ? 'checked' : ''}> Annonce de chaque km par GPS (écran allumé seulement)</label>
@@ -811,6 +852,16 @@
         render();
         break;
       }
+      case 'reg-open': regSheet(id); break;
+      case 'reg-play': regPlay(id); break;
+      case 'reg-fit': { const s = RG.session(RG.find(id), M.t); download(F.fileName(s), new Blob([fitFor(s)], { type: 'application/octet-stream' })); break; }
+      case 'reg-iv': {
+        b.disabled = true; b.textContent = 'Envoi…';
+        try { await IV.push(S.prefs.intervalsKey, [RG.session(RG.find(id), M.t)]); toast('Séance de test envoyée à Intervals.icu pour aujourd\'hui. Synchronise Zepp, puis supprime-la après le test.', 7000); } catch (e) { toast('Échec : ' + e.message, 7000); }
+        b.disabled = false; b.textContent = 'Envoyer à Intervals.icu';
+        break;
+      }
+      case 'goto-reglages': tab = 'profile'; render(); setTimeout(() => { const r = $('#reglages'); if (r) r.scrollIntoView({ block: 'start' }); }, 0); break;
       case 'use-goal': { const r = S.settings.races.find((x) => x.id === id); r.goal = b.dataset.goal; save(); rerender(); toast(`Objectif ${r.short} : ${r.goal}`); break; }
       case 'goal-edit': openSheet(goalForm(Number(b.dataset.i))); break;
       case 'goal-up': case 'goal-down': {

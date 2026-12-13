@@ -65,7 +65,7 @@
     const encNext = () => 'enc' + ((enc++ % 8) + 1);
     segs.forEach((g, i) => {
       const clips = [];
-      if (i === 0) clips.push(opts.named ? 'go_name' : 'go', SESSION_CLIP[session.type] || 's_easy');
+      if (i === 0) clips.push(opts.named ? 'go_name' : 'go', ...(opts.test ? [] : [SESSION_CLIP[session.type] || 's_easy']));
       else beeps.push({ t: T, f: 1320, d: 0.45 });
       const key = sig(g);
       const total = counts[key] || 0;
@@ -96,7 +96,7 @@
       T += g.d;
     });
     beeps.push({ t: T, f: 1320, d: 0.8 });
-    voice.push({ t: T + 1, clips: [opts.named ? 'fin_name' : 'fin', 'note_app'] });
+    voice.push({ t: T + 1, clips: opts.test ? ['fin'] : [opts.named ? 'fin_name' : 'fin', 'note_app'] });
     voice.sort((a, b) => a.t - b.t);
     const bounds = [];
     let acc = 0;

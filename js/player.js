@@ -29,7 +29,7 @@
     p.hidden = false;
     X = { native: true, session, opts, onDone, segStats: session.segments.map(() => ({ actual: 0, stops: 0, skipped: false })), t: 0 };
     const manifest = await C.loadManifest('voice/');
-    X.plan = C.build(session, { named: opts.named });
+    X.plan = C.build(session, { named: opts.named, test: opts.test });
     X.cfg = {
       title: session.title, total: X.plan.total, gps: true, hr: true,
       cues: X.plan.voice.map((v) => ({ t: v.t, text: C.toText(v.clips, manifest) })),
@@ -53,7 +53,7 @@
       <div class="ctrl"><button class="btn alt" data-pl="close">Annuler</button></div>`;
     X = { session, opts, onDone, segStats: session.segments.map(() => ({ actual: 0, stops: 0, skipped: false })), dist: 0, samples: [], lastPos: null, nextKm: 1 };
     try {
-      const r = await C.render(session, { named: opts.named, base: 'voice/' }, (f) => { const b = document.getElementById('plProg'); if (b) b.style.width = Math.round(f * 100) + '%'; });
+      const r = await C.render(session, { named: opts.named, test: opts.test, base: 'voice/' }, (f) => { const b = document.getElementById('plProg'); if (b) b.style.width = Math.round(f * 100) + '%'; });
       if (!X) return;
       X.plan = r.plan;
       X.url = URL.createObjectURL(r.blob);
@@ -75,11 +75,14 @@
       <div class="meta"><span id="plEl">0:00</span><span id="plDist"></span><span id="plRem">-${mmss(total)}</span></div>
       <div class="next" id="plNext"></div>
       <div class="warn" id="plWarn" hidden></div>
+      ${X.opts.test ? '<div class="small" style="opacity:.8;margin-top:8px">Séance de réglage : rien n\'est enregistré dans ton entraînement. Arrête quand tu veux.</div>' : ''}
       <div class="ctrl" id="plCtrl"><button class="btn" data-pl="start" style="flex:2">▶ Démarrer</button><button class="btn alt" data-pl="close">Fermer</button></div>`;
   }
 
   function controls() {
-    document.getElementById('plCtrl').innerHTML = `<button class="btn alt" data-pl="pause" id="plPause">Pause</button><button class="btn alt" data-pl="stop">Je marche</button><button class="btn alt" data-pl="skip">Suivant</button><button class="btn" data-pl="end">Fin</button>`;
+    document.getElementById('plCtrl').innerHTML = X.opts.test
+      ? `<button class="btn alt" data-pl="pause" id="plPause">Pause</button><button class="btn alt" data-pl="skip">Suivant</button><button class="btn" data-pl="end">Arrêter</button>`
+      : `<button class="btn alt" data-pl="pause" id="plPause">Pause</button><button class="btn alt" data-pl="stop">Je marche</button><button class="btn alt" data-pl="skip">Suivant</button><button class="btn" data-pl="end">Fin</button>`;
   }
   async function startNative() {
     try { await RN().start(X.cfg); } catch (e) { const w = document.getElementById('plWarn'); w.hidden = false; w.textContent = 'Démarrage impossible : ' + e.message; return; }
@@ -257,7 +260,7 @@
       case 'pause': pause(); break;
       case 'stop': stopMark(); break;
       case 'skip': skip(); break;
-      case 'end': if (confirm('Terminer la séance maintenant ? Les segments non faits seront comptés comme non tenus.')) { const i = X.idx || 0; for (let j = i + 1; j < X.segStats.length; j++) X.segStats[j].skipped = true; finish(); } break;
+      case 'end': if (X.opts.test) { finish(); break; } if (confirm('Terminer la séance maintenant ? Les segments non faits seront comptés comme non tenus.')) { const i = X.idx || 0; for (let j = i + 1; j < X.segStats.length; j++) X.segStats[j].skipped = true; finish(); } break;
       case 'close': close(); break;
       case 'perm-go': { const f = X.afterPerm; X.afterPerm = null; if (f) f(); break; }
       default: break;

@@ -153,9 +153,16 @@
 
   // Rejoue l'historique jusqu'à `today`.
   const SPORT_K = { faible: 3, moyenne: 5, haute: 8 };
+  // Les séances de réglage (son, GPS, écran éteint…) ne sont jamais de l'entraînement.
+  const isReglage = (r, id) => !!(r && (r.reglage || /^reglage-/.test(String(r.id || id || ''))));
+  function training(results) {
+    const out = {};
+    for (const [id, r] of Object.entries(results || {})) if (!isReglage(r, id)) out[id] = r;
+    return out;
+  }
   function load(results, others, from, to) {
     let l = 0;
-    for (const r of Object.values(results || {})) if (r.date > from && r.date <= to) l += ((r.durationSec || r.plannedSec || 1800) / 60) * (Number(r.rpe) || 5);
+    for (const r of Object.values(training(results))) if (r.date > from && r.date <= to) l += ((r.durationSec || r.plannedSec || 1800) / 60) * (Number(r.rpe) || 5);
     for (const o of others || []) if (o.date > from && o.date <= to) l += (Number(o.minutes) || 0) * (SPORT_K[o.intensity] || 5);
     return l;
   }
@@ -169,7 +176,8 @@
     const others = opts.others || [];
     const impactLimited = opts.impactLimited !== false;
     const st = initialState();
-    const list = Object.values(results || {}).filter((r) => r.date <= today).sort((a, b) => (a.date + (a.savedAt || '')).localeCompare(b.date + (b.savedAt || '')));
+    results = training(results);
+    const list = Object.values(results).filter((r) => r.date <= today).sort((a, b) => (a.date + (a.savedAt || '')).localeCompare(b.date + (b.savedAt || '')));
     st.timeline.push({ date: null, L: 0, T10: st.T10, longMin: 0, label: 'Départ' });
     for (const r of list) {
       const d = detrain(st, r.date, pauses, others);
@@ -272,7 +280,7 @@
   // ---------- Génération des séances à venir ----------
   function generate(settings, st, today, opts) {
     opts = opts || {};
-    const results = opts.results || {};
+    const results = training(opts.results);
     const pauses = opts.pauses || [];
     const days = (settings.days && settings.days.length >= 2) ? settings.days.slice().sort((a, b) => a - b) : [1, 3, 6];
     const longDay = settings.longDay ?? 6;
@@ -501,5 +509,5 @@
     return { completion: ok / work.length, stops };
   }
 
-  global.Engine = { goalLabel, contMinutes, projectCont, load, acwr, replay, generate, applyMoves, assess, classify, detrain, applyResult, analyzeSegments, curve, curveInverse, projectT10, initialState, TOP };
+  global.Engine = { training, isReglage, goalLabel, contMinutes, projectCont, load, acwr, replay, generate, applyMoves, assess, classify, detrain, applyResult, analyzeSegments, curve, curveInverse, projectT10, initialState, TOP };
 })(typeof window !== 'undefined' ? window : globalThis);
