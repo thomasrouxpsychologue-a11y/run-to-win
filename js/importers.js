@@ -57,9 +57,11 @@
       if (m[253] !== undefined) lastTs = m[253];
       if (ts !== null && m[253] === undefined) m[253] = ts;
       if (def.global === 20) {
+        const alt = m[78] !== undefined ? m[78] / 5 - 500 : m[2] !== undefined ? m[2] / 5 - 500 : null;
         records.push({
           t: m[253] !== undefined ? (m[253] + FIT_EPOCH) * 1000 : null, hr: m[3] || null,
-          dist: m[5] !== undefined ? m[5] / 100 : null,
+          dist: m[5] !== undefined ? m[5] / 100 : null, alt,
+          cad: m[4] !== undefined ? m[4] + (m[53] !== undefined ? m[53] / 128 : 0) : null,
           lat: m[0] !== undefined ? m[0] * (180 / 2147483648) : null, lon: m[1] !== undefined ? m[1] * (180 / 2147483648) : null,
         });
       } else if (def.global === 18) {
@@ -95,7 +97,7 @@
       distance: session && session.dist ? Math.round(session.dist) : (pts.length ? Math.round(pts[pts.length - 1].dist) : null),
       avgHR: session && session.avgHR ? session.avgHR : (hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null),
       maxHR: session && session.maxHR ? session.maxHR : (hrs.length ? Math.max(...hrs) : null),
-      samples: pts.map((r) => ({ s: pts.length ? (r.t - pts[0].t) / 1000 : 0, hr: r.hr, dist: r.dist })),
+      samples: pts.map((r) => ({ s: pts.length ? (r.t - pts[0].t) / 1000 : 0, hr: r.hr, dist: r.dist, alt: r.alt == null || !isFinite(r.alt) ? null : r.alt, cad: r.cad || null })),
       laps: laps || [],
     };
     return out;
@@ -112,8 +114,8 @@
   function decodeGpx(text) {
     const doc = parseXml(text);
     const recs = byLocal(doc, 'trkpt').map((pt) => {
-      const time = firstLocal(pt, 'time'), hr = firstLocal(pt, 'hr');
-      return { t: time ? Date.parse(time.textContent) : null, lat: Number(pt.getAttribute('lat')), lon: Number(pt.getAttribute('lon')), hr: hr ? Number(hr.textContent) : null, dist: null };
+      const time = firstLocal(pt, 'time'), hr = firstLocal(pt, 'hr'), ele = firstLocal(pt, 'ele'), cad = firstLocal(pt, 'cad') || firstLocal(pt, 'RunCadence');
+      return { t: time ? Date.parse(time.textContent) : null, lat: Number(pt.getAttribute('lat')), lon: Number(pt.getAttribute('lon')), hr: hr ? Number(hr.textContent) : null, dist: null, alt: ele ? Number(ele.textContent) : null, cad: cad ? Number(cad.textContent) : null };
     });
     return summarize(recs, null, []);
   }
@@ -122,7 +124,9 @@
     const recs = byLocal(doc, 'Trackpoint').map((pt) => {
       const time = firstLocal(pt, 'Time'), dist = firstLocal(pt, 'DistanceMeters'), hrEl = firstLocal(pt, 'HeartRateBpm');
       const lat = firstLocal(pt, 'LatitudeDegrees'), lon = firstLocal(pt, 'LongitudeDegrees');
+      const alt = firstLocal(pt, 'AltitudeMeters'), cad = firstLocal(pt, 'RunCadence') || firstLocal(pt, 'Cadence');
       return {
+        alt: alt ? Number(alt.textContent) : null, cad: cad ? Number(cad.textContent) : null,
         t: time ? Date.parse(time.textContent) : null, dist: dist ? Number(dist.textContent) : null,
         hr: hrEl ? Number(firstLocal(hrEl, 'Value').textContent) : null,
         lat: lat ? Number(lat.textContent) : null, lon: lon ? Number(lon.textContent) : null,

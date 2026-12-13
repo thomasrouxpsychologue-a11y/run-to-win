@@ -345,6 +345,7 @@
       ${x.a.prob < 0.3 && x.a.suggestion && x.a.type === 'time' ? `<button class="btn sm alt" data-act="use-goal" data-id="${esc(x.race.id)}" data-goal="${P.fmtGoal(x.a.suggestion)}">Prendre l'objectif ajusté ${P.fmtGoal(x.a.suggestion)}</button>` : ''}</div>`).join('');
     h += `<div class="card"><h2>Niveau estimé</h2>${chart()}<div class="muted small">Ligne pleine : ton niveau « 10 km équivalent » recalculé à chaque séance saisie. Pointillés : projection avec 85 % des séances faites. Traits rouges : niveau nécessaire pour chaque objectif.</div></div>`;
     h += `<div class="card"><h2>Charge des 8 dernières semaines</h2>${loadChart()}</div>`;
+    h += historyCard() + trendsCards();
     const log = M.st.log.slice().reverse();
     h += `<div class="card"><h2>Journal des ajustements</h2>${log.length ? log.slice(0, 40).map((l) => `<div class="sess"><div class="d">${l.date ? P.fmtDate(l.date) : ''}</div><div class="grow small">${esc(l.text)}</div></div>`).join('') : '<div class="muted">Aucune séance saisie : le plan suit pour l\'instant une courbe moyenne de débutant. Il devient personnel dès les premières saisies.</div>'}</div>`;
     h += `<div class="card"><h2>Pauses déclarées</h2>${S.pauses.map((p, i) => `<div class="row"><div class="grow">${P.fmtDate(p.from)} → ${P.fmtDate(p.to)} · ${esc(p.reason)}</div><button class="btn sm alt" data-act="pause-del" data-i="${i}">Suppr.</button></div>`).join('') || '<div class="muted">Aucune.</div>'}
@@ -481,6 +482,246 @@
       <div class="muted small">Les menus d'export Zepp changent selon les versions : si tu ne trouves pas, la saisie manuelle de la FC moyenne suffit.</div></div>`;
   }
 
+  // ---------- Analyse (lecture seule : rien ici ne modifie le moteur ni le plan) ----------
+  const AN = window.Analysis, CH = window.Charts;
+  const ZC = ['#94a3b8', '#22c55e', '#eab308', '#f97316', '#dc2626'];
+  const KC = { run: '#16a34a', walk: '#93c5fd' };
+  const mmss = (sec) => (sec == null || !isFinite(sec) ? '—' : P.fmtClock(Math.round(sec)));
+  const paceTxt = (sec) => (sec && isFinite(sec) ? `${mmss(sec)}/km` : '—');
+  const trackKey = (id) => 'track:' + id;
+  function planCompact(s) {
+    return s.segments.map((g, i) => {
+      const t = s.targets && s.targets[i];
+      return [g.k, Math.round(g.d || g.est || 0), t && t.pace ? Math.round(t.pace[0]) : 0, t && t.pace ? Math.round(t.pace[1]) : 0, t && t.hr ? t.hr[1] : 0];
+    });
+  }
+  const planRows = (r) => (r.plan || []).map(([k, d, p0, p1, hr]) => ({ k, d, tp: p0 ? [p0, p1] : null, thr: hr || null, label: (P.KINDS[k] || P.KINDS.easy).label }));
+  async function storeTrack(id, act, r) {
+    const tr = AN.resample(act.samples || []);
+    if (!tr) return null;
+    r.an = AN.summary(tr, T.zones(S.profile), planRows(r));
+    r.file = act.format || 'fichier';
+    if (tracksCache) tracksCache[id] = JSON.stringify(tr);
+    try { await ST.idbPut(trackKey(id), JSON.stringify(tr)); } catch (e) { toast('Trace non enregistrée (stockage indisponible) : seul le résumé est gardé.'); }
+    return tr;
+  }
+  async function loadTrack(id) {
+    try { const txt = await ST.idbGet(trackKey(id)); return txt ? JSON.parse(txt) : null; } catch (e) { return null; }
+  }
+  let tracksCache = null;
+  async function loadAllTracks() {
+    try {
+      const keys = (await ST.idbKeys('track:')) || [];
+      const out = {};
+      for (const k of keys) out[k.slice(6)] = await ST.idbGet(k);
+      tracksCache = out;
+    } catch (e) { tracksCache = {}; }
+  }
+
+  function historyCard() {
+    const list = Object.values(E.training(S.results)).sort((a, b) => b.date.localeCompare(a.date));
+    return `<div class="card"><h2>Mes séances</h2>${list.length ? list.slice(0, 40).map((r) => `<div class="sess done" data-act="analysis" data-id="${esc(r.id)}" style="cursor:pointer">
+      <div class="d">${P.DAY_SHORT[(P.parseDate(r.date).getDay() + 6) % 7]}<b>${P.parseDate(r.date).getDate()}</b></div>
+      <div class="grow"><div class="t">${esc(r.title || r.role)}</div>
+      <div class="tg">${P.fmtDate(r.date)} · ${r.durationSec ? P.fmtHM(r.durationSec / 60) : '—'}${r.distance ? ` · ${(r.distance / 1000).toFixed(2).replace('.', ',')} km` : ''}${r.rpe ? ` · RPE ${r.rpe}` : ''} · ${esc(r.outcomeLabel || '')}${r.an ? ' · 📈 fichier' : ''}</div></div><span class="muted">›</span></div>`).join('') : '<div class="muted">Aucune séance saisie pour l\'instant.</div>'}
+      <div class="muted small">Touche une séance pour son analyse détaillée.</div></div>`;
+  }
+
+  // Fiche d'analyse d'une séance.
+  async function analysisSheet(id) {
+    const r = S.results[id];
+    if (!r) return;
+    openSheet('<div class="muted">Chargement de l\'analyse…</div>');
+    const tr = await loadTrack(id);
+    const an = r.an;
+    const zones = T.zones(S.profile);
+    let h = `<div class="muted small">${P.DAY_NAMES[(P.parseDate(r.date).getDay() + 6) % 7]} ${P.fmtDate(r.date, true)}</div><h2 style="margin:4px 0">${esc(r.title || 'Séance')}</h2>
+      <div class="muted">${esc(r.outcomeLabel || '')}${r.file ? ` · fichier ${esc(r.file)}` : ' · saisie manuelle'}</div>`;
+    // Prévu / réalisé (toujours disponible)
+    const planned = r.plannedSec || (r.plan ? r.plan.reduce((a, x) => a + x[1], 0) : null);
+    h += `<h3>Prévu / réalisé</h3><table class="targets">
+      <tr><td>Durée</td><td>${planned ? P.fmtHM(planned / 60) : '—'}</td><td><b>${r.durationSec ? P.fmtHM(r.durationSec / 60) : '—'}</b></td></tr>
+      <tr><td>Segments de course tenus</td><td>100 %</td><td><b>${r.completion != null ? Math.round(r.completion * 100) + ' %' : '—'}</b></td></tr>
+      <tr><td>Arrêts imprévus</td><td>0</td><td><b>${r.stops ?? '—'}</b></td></tr>
+      <tr><td>FC moyenne</td><td>${r.hrCap ? '≤ ' + r.hrCap : '—'}</td><td><b>${r.avgHR || (an && an.avgHR) || '—'}</b></td></tr>
+      <tr><td>Effort ressenti</td><td></td><td><b>${r.rpe ? r.rpe + '/10' : '—'}</b></td></tr>
+      <tr><td>Plus longue course sans marcher</td><td></td><td><b>${an ? mmss(an.maxRun) + ' (montre)' : r.maxContinuous ? mmss(r.maxContinuous) + ' (déclarée)' : '—'}</b></td></tr>
+      ${r.pain ? `<tr><td>Douleur</td><td></td><td><b style="color:var(--bad)">oui ${esc(r.painNote || '')}</b></td></tr>` : ''}</table>`;
+    const pr = planRows(r);
+    if (pr.length) {
+      const tot = pr.reduce((a, x) => a + x.d, 0) || 1;
+      h += `<div class="muted small" style="margin-top:6px">Séance prévue</div><div class="strip" style="height:12px">${pr.map((x) => `<i style="flex:${x.d};background:${(P.KINDS[x.k] || P.KINDS.easy).color}"></i>`).join('')}</div>`;
+      if (tr) {
+        const segs = AN.runWalk(tr);
+        h += `<div class="muted small" style="margin-top:4px">Réalisé (montre) : <span style="color:${KC.run}">■</span> course <span style="color:${KC.walk}">■</span> marche</div><div class="strip" style="height:12px">${segs.map((s) => `<i style="flex:${s.end - s.start};background:${KC[s.k]}"></i>`).join('')}</div>`;
+        h += `<div class="muted small">Échelle : prévu ${P.fmtHM(tot / 60)}, réalisé ${P.fmtHM((tr.n - 1) * tr.dt / 60)}.</div>`;
+      }
+    }
+    if (!tr) {
+      h += `<h3>Analyse détaillée</h3><div class="muted small">${an ? 'Le résumé du fichier est gardé, mais la trace complète n\'est pas sur ce téléphone (sauvegarde importée sans trace ?).' : 'Pas de fichier de la montre pour cette séance. Ajoute-le pour voir allure, FC, zones, temps au km, altitude et dérive cardiaque. Ça ne change pas le plan.'}</div>
+        <button class="btn alt block" data-act="an-file" data-id="${esc(id)}">Ajouter le fichier de la montre (analyse seulement)</button>`;
+      openSheet(h); return;
+    }
+    const segs = AN.runWalk(tr);
+    const x = Array.from({ length: tr.n }, (_, i) => i * tr.dt / 60);
+    const strip = segs.map((s) => ({ x0: s.start / 60, x1: s.end / 60, color: KC[s.k] }));
+    const xFmt = (v) => `${Math.round(v)}'`;
+    const sumA = an || AN.summary(tr, zones, pr);
+    h += `<h3>Résumé du fichier</h3><div class="grid2 small">
+      <div>Distance <b>${sumA.dist ? (sumA.dist / 1000).toFixed(2).replace('.', ',') + ' km' : '—'}</b></div><div>Durée <b>${P.fmtHM(sumA.dur / 60)}</b></div>
+      <div>Allure moy. <b>${sumA.dist ? paceTxt(sumA.dur / (sumA.dist / 1000)) : '—'}</b></div><div>FC moy./max <b>${sumA.avgHR || '—'} / ${sumA.maxHR || '—'}</b></div>
+      <div>Course <b>${mmss(sumA.runSec)}</b> · marche <b>${mmss(sumA.walkSec)}</b></div><div>Plus longue course <b>${mmss(sumA.maxRun)}</b></div>
+      <div>D+ <b>${sumA.dplus != null ? sumA.dplus + ' m' : '—'}</b></div><div>Cadence moy. <b>${sumA.cad ? sumA.cad + ' pas/min' : '—'}</b></div></div>`;
+    if (tr.d) {
+      const v = AN.speeds(tr, 15);
+      const pace = v.map((s) => (s > 0.6 ? Math.min(1000 / s, 1200) : null));
+      h += `<h3>Allure</h3>${CH.line({ x, series: [{ y: pace, color: '#c2410c' }], invert: true, yMin: Math.max(150, Math.min(...pace.filter(Boolean)) - 15), yMax: Math.min(1200, Math.max(...pace.filter(Boolean)) + 15), yFmt: (v) => mmss(v), xFmt, strip, title: 'Allure', h: 160 })}
+        <div class="muted small">Bandeau : <span style="color:${KC.run}">■</span> course, <span style="color:${KC.walk}">■</span> marche (détectées par la cadence ou la vitesse). Allure lissée sur 30 s, plus rapide en haut.</div>`;
+    }
+    if (tr.hr) {
+      const bands = zones ? zones.map((z, i) => ({ y0: z.lo, y1: z.hi, color: ZC[i], label: 'Z' + z.z, op: 0.16 })) : null;
+      const hrs = tr.hr.filter(Boolean);
+      h += `<h3>Fréquence cardiaque</h3>${CH.line({ x, series: [{ y: tr.hr, color: '#dc2626' }], bands, yMin: Math.min(...hrs) - 8, yMax: Math.max(...hrs) + 8, yFmt: (v) => Math.round(v), xFmt, strip, title: 'FC', h: 160 })}`;
+      const zt = AN.zoneTime(tr, zones);
+      if (zt) {
+        const tot = zt.reduce((a, b) => a + b, 0) || 1;
+        h += `<h3>Temps par zone cardiaque</h3>${CH.hbars(zones.map((z, i) => ({ label: 'Z' + z.z, v: zt[i], color: ZC[i], txt: `${mmss(zt[i])} · ${Math.round(100 * zt[i] / tot)} %` })))}
+          <div class="muted small">${zones.map((z) => `Z${z.z} ${z.lo}–${z.hi}`).join(' · ')} bpm</div>`;
+      } else h += '<div class="muted small">Renseigne ta date de naissance (Profil) pour les zones cardiaques.</div>';
+    }
+    if (tr.alt) h += `<h3>Profil d'altitude</h3>${CH.line({ x, series: [{ y: tr.alt, color: '#64748b', fill: true }], yFmt: (v) => Math.round(v) + ' m', xFmt, minSpan: 20, title: 'Altitude', h: 120 })}`;
+    if (tr.cad) h += `<h3>Cadence</h3>${CH.line({ x, series: [{ y: AN.smooth(tr.cad, 3), color: '#7c3aed' }], refs: [{ y: AN.RUN_CAD, color: '#94a3b8', label: 'seuil course/marche' }], yFmt: (v) => Math.round(v), xFmt, title: 'Cadence', h: 120 })}<div class="muted small">Pas par minute. Au-dessus de ${AN.RUN_CAD} : course.</div>`;
+    const sp = AN.splits(tr);
+    if (sp.length) {
+      const best = Math.min(...sp.map((s) => s.pace || 1e9)), worst = Math.max(...sp.map((s) => s.pace || 0));
+      h += `<h3>Temps au kilomètre</h3><table class="targets"><tr><th>km</th><th>Allure</th><th class="small muted">vitesse</th><th>FC</th><th>D+</th></tr>${sp.map((s) => `<tr><td>${s.len < 1000 ? (s.len / 1000).toFixed(2).replace('.', ',') : s.km}</td><td><b>${paceTxt(s.pace)}</b></td>
+        <td style="width:30%"><div style="height:8px;border-radius:4px;background:${s.pace === best ? '#16a34a' : '#c2410c'};width:${worst > best ? Math.round(30 + 70 * (worst - s.pace) / (worst - best)) : 100}%"></div></td><td>${s.hr || '—'}</td><td>${s.dplus != null ? s.dplus + ' m' : '—'}</td></tr>`).join('')}</table>`;
+    }
+    const pva = AN.plannedVsActual(tr, pr).map((row, i) => Object.assign(row, { i })).filter((row) => !['walk', 'warm', 'cool', 'rec'].includes(row.k));
+    if (pva.length) {
+      const st = (row) => (!row.pace || !row.tp ? '' : row.pace > row.tp[1] * 1.35 ? 'bad' : row.pace > row.tp[1] * 1.03 ? 'warn' : row.pace < row.tp[0] * 0.97 ? 'warn' : 'ok');
+      h += `<h3>Prévu / réalisé par intervalle</h3><table class="targets"><tr><th>#</th><th>Prévu</th><th>Allure</th><th>FC</th></tr>${pva.map((row, n) => `<tr><td>${n + 1}</td><td>${esc(row.label)} ${P.fmtShort(row.d)}<div class="muted small">${row.tp ? `${mmss(row.tp[0])}–${mmss(row.tp[1])}` : 'allure libre'}${row.thr ? ` · ≤ ${row.thr}` : ''}</div></td>
+        <td><b class="${st(row)}" style="color:${{ ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)' }[st(row)] || 'inherit'}">${paceTxt(row.pace)}</b></td><td style="color:${row.thr && row.hr > row.thr ? 'var(--bad)' : 'inherit'}">${row.hr || '—'}</td></tr>`).join('')}</table>
+        <div class="muted small">Alignement par le temps depuis le début du fichier : lance la montre en même temps que la séance. Vert : dans la cible ; orange : un peu hors cible ; rouge : nettement plus lent (marche probable).</div>`;
+    }
+    const dr = AN.drift(tr, segs);
+    h += `<h3>Dérive cardiaque</h3>${dr.value == null ? `<div class="muted small">${esc(dr.why)}</div>` : `<div class="verdict ${dr.value < 5 ? 'ok' : dr.value < 10 ? 'warn' : 'bad'}"><b>${dr.value > 0 ? '+' : ''}${dr.value} %</b> : 1re moitié du temps couru ${paceTxt(dr.pace1)} à ${dr.hr1} bpm, 2e moitié ${paceTxt(dr.pace2)} à ${dr.hr2} bpm.<br>${dr.value < 5 ? 'Stable : l\'endurance tient sur cette durée.' : dr.value < 10 ? 'Dérive modérée : chaleur, fatigue ou allure un peu trop rapide.' : 'Forte dérive : allure trop rapide pour ton endurance actuelle, chaleur ou fatigue. Ralentis la prochaine fois.'}</div>`}
+      <button class="btn alt block" data-act="an-file" data-id="${esc(id)}" style="margin-top:10px">Remplacer le fichier (analyse seulement)</button>
+      <div class="muted small">L'analyse ne modifie pas le plan : seule la saisie (ressenti, arrêts, douleur) compte pour l'adaptation.</div>`;
+    openSheet(h);
+  }
+  let anTarget = null;
+  async function importForAnalysis(file) {
+    const id = anTarget, r = S.results[id];
+    if (!r) return;
+    try {
+      const act = await IM.readFile(file);
+      const tr = await storeTrack(id, act, r);
+      if (!tr) { toast('Fichier lu mais sans points exploitables.'); return; }
+      save(); toast('Fichier ajouté à l\'analyse. Le plan n\'a pas changé.');
+      analysisSheet(id);
+    } catch (e) { toast('Fichier non lu : ' + e.message, 6000); }
+  }
+
+  // ---------- Tendances ----------
+  let trendCache = null;
+  function weekBins() {
+    const res = Object.values(E.training(S.results));
+    if (!res.length) return null;
+    const first = res.map((r) => r.date).sort()[0];
+    const from = P.mondayOf(P.parseDate(first < S.settings.startDate ? first : S.settings.startDate));
+    const to = P.mondayOf(P.parseDate(M.t));
+    const weeks = [];
+    for (let d = from; d <= to; d = P.addDays(d, 7)) weeks.push({ mon: P.iso(d), end: P.iso(P.addDays(d, 6)) });
+    return { res, weeks: weeks.slice(-26) };
+  }
+  function predictionHistory(weeks) {
+    const key = JSON.stringify([M.t, Object.values(S.results).map((r) => r.savedAt).sort(), S.settings.races, S.pauses]);
+    if (trendCache && trendCache.key === key) return trendCache.v;
+    const races = S.settings.races.filter((g) => g.enabled !== false).map(engineRace);
+    const out = races.map((race) => ({ race, pts: [] }));
+    for (const w of weeks) {
+      const d = w.end < M.t ? w.end : M.t;
+      const others = M.others.filter((o) => o.date <= d);
+      const st = E.replay(S.results, S.pauses, d, { others, impactLimited: S.settings.impactLimited });
+      const nRes = Object.values(E.training(S.results)).filter((r) => r.date <= d).length;
+      races.forEach((race, i) => { if (race.date > d) { const a = E.assess(race, st, d, nRes); out[i].pts.push({ d, predicted: a.predicted, goal: a.goal, prob: a.prob, type: a.type }); } });
+    }
+    trendCache = { key, v: out };
+    return out;
+  }
+  function trendsCards() {
+    const wb = weekBins();
+    if (!wb) return `<div class="card"><h2>Analyse de tes courses</h2><div class="muted">Les graphiques (volume, plus longue course sans marcher, cardio, zones, effort, charge, pronostics) se rempliront après tes premières séances saisies. Importe le fichier de la montre pour le détail : course/marche, zones, efficacité.</div></div>`;
+    const { res, weeks } = wb;
+    const zones = T.zones(S.profile);
+    const lab = (w) => P.fmtDate(w.mon).replace(/\s.*/, '') + '/' + (P.parseDate(w.mon).getMonth() + 1);
+    const inW = (w) => res.filter((r) => r.date >= w.mon && r.date <= w.end);
+    let h = '<div class="card"><h2>Analyse de tes courses</h2><div class="muted small">Lecture seule : ces graphiques ne changent pas le plan.</div></div>';
+    // Volume
+    const vol = weeks.map((w) => {
+      const rs = inW(w);
+      let run = 0, walk = 0, unk = 0, km = 0, dp = 0;
+      for (const r of rs) {
+        const tot = (r.durationSec || (r.an && r.an.dur) || 0) / 60;
+        if (r.an) { run += r.an.runSec / 60; walk += r.an.walkSec / 60; unk += Math.max(0, tot - (r.an.runSec + r.an.walkSec) / 60); } else unk += tot;
+        km += (r.distance || (r.an && r.an.dist) || 0) / 1000;
+        dp += (r.an && r.an.dplus) || 0;
+      }
+      return { label: lab(w), run, walk, unk, km, dp };
+    });
+    h += `<div class="card"><h3>Volume par semaine (minutes)</h3>${CH.bars({ groups: vol.map((v) => ({ label: v.label, parts: [{ v: v.run, color: KC.run }, { v: v.walk, color: KC.walk }, { v: v.unk, color: '#cbd5e1' }] })), yFmt: (v) => Math.round(v), legend: [[KC.run, 'course'], [KC.walk, 'marche'], ['#cbd5e1', 'non détaillé (pas de fichier)']] })}
+      <h3>Distance par semaine (km)</h3>${CH.bars({ groups: vol.map((v) => ({ label: v.label, parts: [{ v: v.km, color: '#0f766e' }] })), yFmt: (v) => f1(v) })}
+      ${vol.some((v) => v.dp) ? `<h3>D+ par semaine (m)</h3>${CH.bars({ groups: vol.map((v) => ({ label: v.label, parts: [{ v: v.dp, color: '#b45309' }] })), yFmt: (v) => Math.round(v) })}` : ''}</div>`;
+    // Plus longue course sans marcher
+    const byDate = res.slice().sort((a, b) => a.date.localeCompare(b.date));
+    const t0 = P.parseDate(byDate[0].date);
+    const dx = (r) => P.daysBetween(t0, P.parseDate(r.date));
+    const dateFmt = (v) => P.fmtDate(P.iso(P.addDays(t0, Math.round(v))));
+    const lr = byDate.filter((r) => (r.an && r.an.maxRun) || r.maxContinuous);
+    if (lr.length) {
+      const best = Math.max(...lr.map((r) => (r.an && r.an.maxRun) || r.maxContinuous));
+      h += `<div class="card"><h3>Plus longue course sans marcher</h3>${CH.line({ x: lr.map(dx), series: [{ y: lr.map((r) => ((r.an && r.an.maxRun) || r.maxContinuous) / 60), color: '#16a34a', dots: true, width: 2.2 }], refs: [{ y: 20 / 60, color: '#64748b', label: 'départ : 20 s' }], yMin: 0, yFmt: (v) => mmss(v * 60), xFmt: dateFmt, title: 'Plus longue course' })}
+        <div class="small">Record : <b>${mmss(best)}</b> sans marcher (départ : 20 s). Valeur de la montre si fichier importé, sinon celle que tu as saisie.</div></div>`;
+    }
+    // Efficacité et FC
+    const refHR = zones ? Math.round((zones[1].lo + zones[1].hi) / 2) : 140;
+    const ef = byDate.filter((r) => r.an && r.an.ef);
+    const hrS = byDate.filter((r) => r.avgHR || (r.an && r.an.avgHR));
+    if (ef.length || hrS.length) {
+      h += '<div class="card">';
+      if (ef.length) h += `<h3>Efficacité : allure à ${refHR} bpm</h3>${CH.line({ x: ef.map(dx), series: [{ y: ef.map((r) => 60000 / (r.an.ef * refHR)), color: '#0f766e', dots: true }], invert: true, yFmt: (v) => mmss(v), xFmt: dateFmt, title: 'Efficacité' })}
+        <div class="muted small">Allure que tu tiens pour ${refHR} bpm (milieu de ta zone 2), calculée sur le temps couru de chaque fichier. Plus haut = plus rapide pour le même cœur : c'est le signe le plus fiable de progrès d'endurance. Estimation, sensible à la chaleur et au terrain.</div>`;
+      if (hrS.length) h += `<h3>FC moyenne et maximale</h3>${CH.line({ x: hrS.map(dx), series: [{ y: hrS.map((r) => r.avgHR || r.an.avgHR), color: '#dc2626', dots: true, label: 'moyenne' }, { y: hrS.map((r) => (r.an && r.an.maxHR) || null), color: '#f97316', dots: true, dash: '4 3', label: 'maximale (fichier)' }], yFmt: (v) => Math.round(v), xFmt: dateFmt, title: 'FC' })}`;
+      h += '</div>';
+    }
+    // Zones par semaine
+    const zw = weeks.map((w) => { const z = [0, 0, 0, 0, 0]; for (const r of inW(w)) if (r.an && r.an.zones) r.an.zones.forEach((v, i) => { z[i] += v / 60; }); return { label: lab(w), z }; });
+    if (zw.some((w) => w.z.some(Boolean))) h += `<div class="card"><h3>Temps par zone cardiaque, par semaine (min)</h3>${CH.bars({ groups: zw.map((w) => ({ label: w.label, parts: w.z.map((v, i) => ({ v, color: ZC[i] })) })), yFmt: (v) => Math.round(v), legend: ZC.map((c, i) => [c, 'Z' + (i + 1)]) })}<div class="muted small">En endurance, l'essentiel doit rester en Z1-Z2.</div></div>`;
+    // RPE
+    const rp = byDate.filter((r) => r.rpe);
+    if (rp.length) {
+      const ma = rp.map((_, i) => { const w = rp.slice(Math.max(0, i - 4), i + 1); return w.reduce((a, r) => a + r.rpe, 0) / w.length; });
+      h += `<div class="card"><h3>Effort ressenti (RPE)</h3>${CH.line({ x: rp.map(dx), series: [{ y: rp.map((r) => r.rpe), color: '#a855f7', dots: true, width: 0.01, label: 'séance' }, { y: ma, color: '#7c3aed', width: 2.2, label: 'moyenne des 5 dernières' }], yMin: 0, yMax: 10, yTicks: [2, 4, 6, 8, 10], yFmt: (v) => v, xFmt: dateFmt, title: 'RPE' })}</div>`;
+    }
+    // Charge + ACWR
+    const ld = weeks.map((w) => ({ label: lab(w), run: E.load(S.results, [], P.iso(P.addDays(P.parseDate(w.mon), -1)), w.end), other: E.load({}, M.others, P.iso(P.addDays(P.parseDate(w.mon), -1)), w.end), acwr: E.acwr(S.results, M.others, w.end < M.t ? w.end : M.t) }));
+    h += `<div class="card"><h3>Charge par semaine et rapport de charge</h3>${CH.bars({ groups: ld.map((w) => ({ label: w.label, parts: [{ v: w.run, color: '#c2410c' }, { v: w.other, color: '#2563eb' }] })), yFmt: (v) => Math.round(v), line: { values: ld.map((w) => w.acwr), color: '#0f172a', ref: 1.5, max: 2, fmt: (v) => v.toFixed(1) }, legend: [['#c2410c', 'course'], ['#2563eb', 'badminton / autres'], ['#0f172a', 'rapport 7 j / 4 sem. (seuil 1,5)']] })}</div>`;
+    // Pronostics
+    const ph = predictionHistory(weeks);
+    for (const { race, pts } of ph) {
+      if (pts.length < 2) continue;
+      const xs = pts.map((p) => P.daysBetween(t0, P.parseDate(p.d)));
+      const timed = pts[0].type === 'time' || pts[0].type === 'pace';
+      h += `<div class="card"><h3>${esc(race.short || race.name)} : ${timed ? 'pronostic et objectif' : 'probabilité de réussite'}</h3>${timed
+        ? CH.line({ x: xs, series: [{ y: pts.map((p) => p.predicted / 60), color: '#c2410c', dots: true, label: 'pronostic' }], refs: [{ y: pts[pts.length - 1].goal / 60, color: '#dc2626', label: 'objectif ' + P.fmtGoal(pts[pts.length - 1].goal) }], invert: true, yFmt: (v) => P.fmtGoal(v * 60), xFmt: dateFmt, left: 48, title: 'Pronostic' })
+        : CH.line({ x: xs, series: [{ y: pts.map((p) => p.prob * 100), color: '#0f766e', dots: true }], yMin: 0, yMax: 100, yFmt: (v) => Math.round(v) + ' %', xFmt: dateFmt, title: 'Probabilité' })}
+        <div class="muted small">Recalculé semaine par semaine avec les séances saisies à cette date. ${timed ? `Probabilité actuelle : ${probTxt(pts[pts.length - 1].prob)}.` : ''}</div></div>`;
+    }
+    return h;
+  }
+  const f1 = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',');
+
   // ---------- Séances de réglage (jamais enregistrées comme entraînement) ----------
   const RG = window.Reglages;
   const REG_KEY = 'rtw.reglages';
@@ -594,6 +835,7 @@
       ${s.raceDay ? raceDayBox(s) : targetsTable(s)}
       ${s.raceDay ? '' : `<button class="btn block" data-act="play" data-id="${esc(id)}">▶ Démarrer avec le guidage vocal</button>`}
       <button class="btn alt block" data-act="feedback" data-id="${esc(id)}">${res ? 'Modifier le résultat' : 'Saisir le résultat'}</button>
+      ${res ? `<button class="btn alt block" data-act="analysis" data-id="${esc(id)}">📈 Analyse de la séance</button>` : ''}
       ${!s.raceDay && week ? `<h3>Déplacer</h3><div class="row"><select id="mvDay">${P.DAY_NAMES.map((n, i) => `<option value="${i}" ${s.day === i ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn sm alt" data-act="move" data-id="${esc(id)}">Déplacer</button>
         ${others.length ? `<select id="swWith">${others.map((o) => `<option value="${esc(o.id)}">${P.DAY_SHORT[o.day]} : ${esc(o.title.slice(0, 28))}</option>`).join('')}</select><button class="btn sm alt" data-act="swap" data-id="${esc(id)}">Échanger</button>` : ''}</div>
         ${S.moves[id] !== undefined ? `<button class="btn sm alt" data-act="unmove" data-id="${esc(id)}" style="margin-top:6px">Remettre au jour prévu</button>` : ''}` : ''}
@@ -700,13 +942,16 @@
       avgHR, hrCap: hrCap(s), paceVerdict: FB.fileAnalysis ? FB.fileAnalysis.paceVerdict : (FB.paceVerdict || null),
       durationSec: num('#fbDur') ? num('#fbDur') * 60 : (FB.durationSec || null), plannedSec: s.estDur || s.dur,
       distance: num('#fbDist') ? num('#fbDist') * 1000 : null, plannedMin: s.plannedMin, raceFactor: s.raceFactor,
-      maxContinuous, savedAt: new Date().toISOString(), title: s.title,
+      maxContinuous, savedAt: new Date().toISOString(), title: s.title, plan: planCompact(s),
     };
+    const prevR = S.results[s.id];
+    if (prevR && prevR.an && !FB.activity) { r.an = prevR.an; r.file = prevR.file; }
     if (s.type === 'test') { r.testKm = s.testKm; r.testSec = P.parseTime($('#fbTest').value) || null; }
     if (s.type === 'race') { r.durationSec = P.parseTime($('#fbRace').value) || r.durationSec; }
     const cls = E.classify(r);
     r.outcomeLabel = r.pain ? 'douleur' : { fail: 'échec', partial: 'partielle', success: 'réussie', easy: 'facile' }[cls.outcome];
     S.results[s.id] = r;
+    if (FB.activity) storeTrack(s.id, FB.activity, r).then(() => save(true));
     save();
     compute();
     const notes = M.st.log.filter((l) => l.sessionId === s.id).map((l) => l.text);
@@ -746,7 +991,7 @@
   async function exportBackup() {
     flush();
     const name = `run-to-win-sauvegarde-${P.iso(new Date())}.json`;
-    const txt = JSON.stringify(S, null, 1);
+    const txt = JSON.stringify(Object.assign({}, S, tracksCache && Object.keys(tracksCache).length ? { tracks: tracksCache } : {}));
     const blob = new Blob([txt], { type: 'application/json' });
     const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
     const file = !native && typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
@@ -765,6 +1010,10 @@
       const when = d.savedAt ? new Date(d.savedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'date inconnue';
       if (!confirm(`Remplacer les données actuelles par cette sauvegarde ?\n${d.settings.races.length} objectif(s), ${n} séance(s) saisie(s), enregistrée le ${when}.`)) return;
       ST.lsSet(KEY + '.avant-import', JSON.stringify(S));
+      const tracks = d.tracks || {};
+      delete d.tracks;
+      for (const [tid, t] of Object.entries(tracks)) if (typeof t === 'string') ST.idbPut(trackKey(tid), t).catch(() => {});
+      tracksCache = null;
       S = d; M = null;
       if (save()) toast('Sauvegarde importée.');
       rerender();
@@ -806,6 +1055,7 @@
     $('#view').innerHTML = v;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     if (tab === 'progress') updatePace();
+    if (tab === 'profile' && !tracksCache) loadAllTracks();
   }
   function rerender() { compute(); render(); }
 
@@ -865,6 +1115,8 @@
         render();
         break;
       }
+      case 'analysis': analysisSheet(id); break;
+      case 'an-file': anTarget = id; $('#anInput').value = ''; $('#anInput').click(); break;
       case 'reg-open': regSheet(id); break;
       case 'reg-play': regPlay(id); break;
       case 'reg-fit': { const s = RG.session(RG.find(id), M.t); download(F.fileName(s), new Blob([fitFor(s)], { type: 'application/octet-stream' })); break; }
@@ -951,6 +1203,7 @@
     const t = ev.target;
     if (t.id === 'fileInput' && t.files[0]) { importActivity(t.files[0]); return; }
     if (t.id === 'backupInput' && t.files[0]) { importBackup(t.files[0]); return; }
+    if (t.id === 'anInput' && t.files[0]) { importForAnalysis(t.files[0]); return; }
     if (t.dataset.day !== undefined) {
       const d = Number(t.dataset.day);
       const days = new Set(S.settings.days);

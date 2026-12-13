@@ -15,7 +15,7 @@ Puis ouvrir <http://127.0.0.1:8000>.
 ## Tests
 
 ```bash
-node --test tests/engine.test.js
+node --test tests/*.test.js
 ```
 
 ## Structure

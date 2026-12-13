@@ -27,6 +27,7 @@
   const idbGet = (k) => tx('readonly', (s) => s.get(k));
   const idbPut = (k, v) => tx('readwrite', (s) => s.put(v, k));
   const idbDel = (k) => tx('readwrite', (s) => s.delete(k));
+  const idbKeys = (prefix) => tx('readonly', (s) => s.getAllKeys()).then((ks) => (ks || []).filter((k) => typeof k === 'string' && (!prefix || k.startsWith(prefix))));
 
   let lsError = null;
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { lsError = e; return null; } }
@@ -69,5 +70,5 @@
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* non supporté */ }
   }
 
-  window.Store = { lsGet, lsSet, lsDel, idbGet, idbPut, idbDel, test, mode, persist, lsError: () => lsError, errTxt };
+  window.Store = { lsGet, lsSet, lsDel, idbGet, idbPut, idbDel, idbKeys, test, mode, persist, lsError: () => lsError, errTxt };
 })();
