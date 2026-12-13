@@ -70,6 +70,7 @@ PHRASES = {
 }
 for i in range(0, 101):
     PHRASES['n%d' % i] = num_fr(i)
+PHRASES['une'] = 'une'  # « une minute », « une heure », « une seconde »
 
 
 def main():

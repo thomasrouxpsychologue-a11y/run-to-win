@@ -487,10 +487,14 @@
   const regDone = () => { try { return JSON.parse(ST.lsGet(REG_KEY) || '{}') || {}; } catch (e) { return {}; } };
   function viewReglages() {
     const done = regDone();
+    const native = RG.isNative(), andro = RG.androidOnly(native);
+    const item = (d) => `<div class="sess" data-act="reg-open" data-id="${d.id}" style="cursor:pointer"><div class="grow"><div class="t">${esc(d.title)}${done[d.id] ? ' <span class="pill">fait</span>' : ''}</div>
+        <div class="tg">${d.noPlay ? 'envoi à la montre' : `${Math.round(RG.total(d) / 60)} min`} · ${esc(d.where)}</div></div><span class="muted">›</span></div>`;
     return `<div class="card" id="reglages"><h2>Séances de test / réglages</h2>
-      <div class="muted small">Quelques minutes chacune, pour vérifier le son, l'écran éteint, le GPS, le cardio et la montre avant de vraies séances. <b>Rien n'est enregistré dans ton entraînement</b> : aucun effet sur le plan, la charge, le niveau ou les prévisions. Tu peux les faire dans le désordre, en partie seulement, et arrêter quand tu veux.</div>
-      ${RG.LIST.map((d) => `<div class="sess" data-act="reg-open" data-id="${d.id}" style="cursor:pointer"><div class="grow"><div class="t">${esc(d.title)}${done[d.id] ? ' <span class="pill">fait</span>' : ''}</div>
-        <div class="tg">${d.noPlay ? 'envoi à la montre' : `${Math.round(RG.total(d) / 60)} min`} · ${esc(d.where)}</div></div><span class="muted">›</span></div>`).join('')}</div>`;
+      <div class="muted small">${native ? '' : '6 tests pour l\'iPhone. '}Quelques minutes chacune, pour vérifier le son, l'écran éteint, le GPS, le cardio et la montre avant de vraies séances. <b>Rien n'est enregistré dans ton entraînement</b> : aucun effet sur le plan, la charge, le niveau ou les prévisions. Tu peux les faire dans le désordre, en partie seulement, et arrêter quand tu veux.</div>
+      ${RG.visible(native).map(item).join('')}
+      ${andro.length ? `<details style="margin-top:8px"><summary class="muted">Android uniquement (${andro.length} tests, appli Android)</summary>
+        <div class="muted small">Ces tests vérifient l'appli Android (séance écran éteint, cardio Bluetooth en direct). Ils ne servent à rien sur iPhone.</div>${andro.map(item).join('')}</details>` : ''}</div>`;
   }
   function regSheet(id) {
     const d = RG.find(id); if (!d) return;
@@ -724,6 +728,15 @@
       const w = await cap.Plugins.Filesystem.writeFile({ path: name, data: b64, directory: 'CACHE' });
       try { await cap.Plugins.Share.share({ title: name, files: [w.uri] }); } catch (e) { /* partage annulé */ }
       return;
+    }
+    // iPhone (surtout depuis l'icône de l'écran d'accueil) : un lien de téléchargement ouvre au mieux un aperçu ;
+    // la feuille de partage permet « Enregistrer dans Fichiers ».
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios && typeof File === 'function' && navigator.canShare) {
+      const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;

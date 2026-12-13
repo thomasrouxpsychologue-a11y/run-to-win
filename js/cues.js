@@ -10,13 +10,15 @@
     if (n === 200) return ['n200'];
     return ['n' + Math.floor(n / 100), 'cent', 'n' + (n % 100)];
   }
+  // minute, heure et seconde sont féminins : « une minute », pas « un minute ».
+  const numF = (n) => (n === 1 ? ['une'] : num(n));
   function dur(sec) {
     sec = Math.round(sec);
-    if (sec < 60) return num(sec).concat([sec > 1 ? 'secondes' : 'seconde']);
+    if (sec < 60) return numF(sec).concat([sec > 1 ? 'secondes' : 'seconde']);
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
     let out = [];
-    if (h) out = out.concat(num(h), [h > 1 ? 'heures' : 'heure']);
-    if (m) out = out.concat(num(m), h ? [] : [m > 1 ? 'minutes' : 'minute']);
+    if (h) out = out.concat(numF(h), [h > 1 ? 'heures' : 'heure']);
+    if (m) out = out.concat(numF(m), h ? [] : [m > 1 ? 'minutes' : 'minute']);
     if (s && !h) out = out.concat(num(s));
     return out;
   }

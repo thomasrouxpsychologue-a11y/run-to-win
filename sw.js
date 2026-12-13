@@ -1,5 +1,5 @@
 // Cache hors ligne : toute l'appli et les voix sont stockées au premier chargement.
-const VERSION = 'rtw-3';
+const VERSION = 'rtw-5';
 const FILES = [
 "./",
 "index.html",
@@ -10,6 +10,7 @@ const FILES = [
 "icons/icon-192.png",
 "icons/icon-512.png",
 "voice/manifest.json",
+"voice/une.mp3",
 "js/app.js",
 "js/store.js",
 "js/reglages.js",

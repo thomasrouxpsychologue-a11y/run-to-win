@@ -26,3 +26,8 @@ Thumbs.db
 .vscode/
 .idea/
 __pycache__/
+
+# Builds Android
+*.apk
+*.aab
+*.idsig

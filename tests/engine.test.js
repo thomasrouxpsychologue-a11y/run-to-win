@@ -260,3 +260,21 @@ test('réglages : 6 à 8 séances courtes, identifiants séparés du plan, pas d
     assert.equal(s.targets.length, s.segments.length);
   }
 });
+
+test('voix : « une minute », « une heure », « une seconde » (féminin)', () => {
+  assert.deepEqual(C.dur(60), ['une', 'minute']);
+  assert.deepEqual(C.dur(1), ['une', 'seconde']);
+  assert.deepEqual(C.dur(3600), ['une', 'heure']);
+  assert.deepEqual(C.dur(120), ['n2', 'minutes']);
+  const m = require('../voice/manifest.json');
+  assert.ok(m.une && require('node:fs').existsSync(require('node:path').join(__dirname, '../voice', m.une.file)));
+});
+
+test('réglages : sur iPhone, 6 tests visibles, les 2 tests Android repliés à part', () => {
+  const ios = RG.visible(false).map((d) => d.id);
+  assert.deepEqual(ios, ['son', 'bips', 'ecran', 'controles', 'gps', 'montre']);
+  assert.deepEqual(RG.androidOnly(false).map((d) => d.id), ['android', 'cardio']);
+  assert.equal(RG.visible(true).length, 8);
+  assert.equal(RG.androidOnly(true).length, 0);
+  assert.match(RG.find('gps').what, /s'arrête dès que l'écran se verrouille/);
+});
